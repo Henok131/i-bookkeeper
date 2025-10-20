@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth";
 import { adminSupabase, createUserClient } from "../lib/supabase";
+import { enqueueOCR } from "../lib/bull";
 
 const router = Router();
 
@@ -63,3 +64,40 @@ router.get("/:id", requireAuth, async (req, res) => {
 });
 
 export default router;
+
+// Retry OCR for a specific receipt (owned by user)
+router.post("/:id/retry-ocr", requireAuth, async (req, res) => {
+  try {
+    const id = req.params.id;
+    const userId = req.auth!.userId;
+
+    const { data: receipt, error } = await adminSupabase
+      .from("receipts")
+      .select("id, file_url, file_name, file_type, user_id")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .single();
+
+    if (error) throw error;
+    if (!receipt) return res.status(404).json({ ok: false, error: "Not found" });
+
+    // Mark pending and enqueue OCR
+    const { error: updErr } = await adminSupabase
+      .from("receipts")
+      .update({ status: "pending" })
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (updErr) throw updErr;
+
+    await enqueueOCR({
+      userId,
+      fileUrl: receipt.file_url,
+      originalName: receipt.file_name,
+      contentType: receipt.file_type,
+    });
+
+    return res.json({ ok: true, status: "queued" });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message || "Retry failed" });
+  }
+});
