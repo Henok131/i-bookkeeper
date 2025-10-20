@@ -1,28 +1,28 @@
 project_id = "qykxikvizhzeqdsbcapt"
 
 [functions.import-statement]
-verify_jwt = false
+verify_jwt = true
 
 [functions.process-receipt]
-verify_jwt = false
+verify_jwt = true
 
 [functions.reconcile-banks]
-verify_jwt = false
+verify_jwt = true
 
 [functions.budget-watch]
-verify_jwt = false
+verify_jwt = true
 
 [functions.logistics-metrics]
-verify_jwt = false
+verify_jwt = true
 
 [functions.restaurant-prime-cost]
-verify_jwt = false
+verify_jwt = true
 
 [functions.retail-margins]
-verify_jwt = false
+verify_jwt = true
 
 [functions.ai-chat]
-verify_jwt = false
+verify_jwt = true
 
 [functions.generate-insights]
-verify_jwt = false
+verify_jwt = true

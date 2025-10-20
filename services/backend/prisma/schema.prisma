@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// This schema intentionally minimal. Run `prisma db pull` to introspect
+// your existing Supabase database and expand these models.
+
+model receipts {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String   @db.Uuid
+  file_name    String
+  file_url     String
+  file_type    String
+  status       String
+  ocr_text     String?
+  parsed_data  Json?
+  uploaded_at  DateTime @default(now()) @db.Timestamptz
+}
+
+model transactions {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id       String   @db.Uuid
+  receipt_id    String?  @db.Uuid
+  date          DateTime @db.Date
+  description   String
+  amount        Decimal  @db.Decimal(10, 2)
+  category      String
+  vendor        String?
+  notes         String?
+  is_reconciled Boolean  @default(false)
+  created_at    DateTime @default(now()) @db.Timestamptz
+  updated_at    DateTime @default(now()) @db.Timestamptz
+}
