@@ -9,7 +9,7 @@ services:
     environment:
       - VITE_SUPABASE_URL=${VITE_SUPABASE_URL}
       - VITE_SUPABASE_PUBLISHABLE_KEY=${VITE_SUPABASE_PUBLISHABLE_KEY}
-      - VITE_EXTRACT_URL=${VITE_EXTRACT_URL}
+      - VITE_BACKEND_URL=${VITE_BACKEND_URL}
     depends_on:
       - backend
 
