@@ -1,0 +1,13 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "i-bookkeeper Backend API", "version": "0.1.0" },
+  "paths": {
+    "/healthz": { "get": { "summary": "Health check", "responses": { "200": { "description": "OK" } } } },
+    "/uploads/upload-photo": { "post": { "summary": "Upload photo", "responses": { "200": { "description": "OK" } } } },
+    "/uploads/upload-document": { "post": { "summary": "Upload document", "responses": { "200": { "description": "OK" } } } },
+    "/csv/import": { "post": { "summary": "Import CSV", "responses": { "200": { "description": "OK" } } } },
+    "/csv/export": { "get": { "summary": "Export CSV", "responses": { "200": { "description": "OK" } } } },
+    "/receipts/submit": { "post": { "summary": "Submit receipt to OCR function", "responses": { "200": { "description": "OK" } } } },
+    "/receipts/{id}": { "get": { "summary": "Get receipt", "parameters": [{"in":"path","name":"id","schema":{"type":"string"}}], "responses": { "200": { "description": "OK" } } } }
+  }
+}

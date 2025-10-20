@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run build
+  ml:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install classifier deps
+        working-directory: services/ml-classifier
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Install fraud deps
+        working-directory: services/ml-fraud
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Install forecast deps
+        working-directory: services/ml-forecast
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
