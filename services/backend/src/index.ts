@@ -8,6 +8,7 @@ import uploadsRouter from "./routes/uploads";
 import csvRouter from "./routes/csv";
 import receiptsRouter from "./routes/receipts";
 import exportRouter from "./routes/export";
+import adminRouter from "./routes/admin";
 import qrRouter from "./routes/qr";
 import swaggerUi from "swagger-ui-express";
 import fs from "fs";
@@ -47,6 +48,7 @@ app.use("/csv", csvRouter);
 app.use("/receipts", receiptsRouter);
 app.use("/qr", qrRouter);
 app.use("/export", exportRouter);
+app.use("/admin", adminRouter);
 
 const PORT = Number(process.env.PORT || 8787);
 app.listen(PORT, () => {
