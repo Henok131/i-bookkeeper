@@ -34,16 +34,40 @@ const Auth = () => {
   };
 
   const handleGoogleSignIn = async () => {
-    setLoading(true);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/dashboard`,
-      },
-    });
+    try {
+      setLoading(true);
+      const siteUrl = import.meta.env.VITE_SITE_URL || window.location.origin;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${siteUrl}/dashboard`,
+          queryParams: { prompt: 'select_account' },
+        },
+      });
+      if (error) throw error;
+    } catch (error: any) {
+      toast.error(error?.message || 'Google sign-in failed. Try email/password or reset your password.');
+      setLoading(false);
+    }
+  };
 
-    if (error) {
-      toast.error(error.message);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetOpen, setResetOpen] = useState(false);
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setLoading(true);
+      const siteUrl = import.meta.env.VITE_SITE_URL || window.location.origin;
+      const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
+        redirectTo: `${siteUrl}/reset-password`,
+      });
+      if (error) throw error;
+      toast.success('Password reset email sent. Check your inbox.');
+      setResetOpen(false);
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to send reset email');
+    } finally {
       setLoading(false);
     }
   };
@@ -139,7 +163,7 @@ const Auth = () => {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="signin-password">Password</Label>
-                  <div className="relative">
+                <div className="relative">
                     <Lock className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
                     <Input
                       id="signin-password"
@@ -151,6 +175,15 @@ const Auth = () => {
                       className="pl-10 bg-secondary border-border"
                     />
                   </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setResetOpen(true)}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 </div>
                 <Button
                   type="submit"
@@ -197,6 +230,30 @@ const Auth = () => {
                   Sign in with Google
                 </Button>
               </form>
+              {resetOpen && (
+                <form onSubmit={handleForgotPassword} className="mt-6 space-y-4 p-4 rounded-lg border">
+                  <p className="text-sm">Reset your password</p>
+                  <div className="space-y-2">
+                    <Label htmlFor="reset-email">Email</Label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
+                      <Input
+                        id="reset-email"
+                        type="email"
+                        placeholder="you@example.com"
+                        value={resetEmail}
+                        onChange={(e) => setResetEmail(e.target.value)}
+                        required
+                        className="pl-10 bg-secondary border-border"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="submit" disabled={loading}>Send reset email</Button>
+                    <Button type="button" variant="outline" onClick={() => setResetOpen(false)}>Cancel</Button>
+                  </div>
+                </form>
+              )}
             </TabsContent>
 
             <TabsContent value="signup">
