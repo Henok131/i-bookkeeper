@@ -16,21 +16,13 @@ services:
   backend:
     build:
       context: ./services/backend
+    env_file:
+      - ./services/backend/.env.production
     environment:
       - PORT=8787
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
       - REDIS_URL=redis://redis:6379
       - ENABLE_WORKER=true
       - LOG_LEVEL=info
-      - SENDGRID_API_KEY=${SENDGRID_API_KEY}
-      - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL}
-      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}
-      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}
-      - TWILIO_FROM_NUMBER=${TWILIO_FROM_NUMBER}
-      - GOOGLE_DOC_AI_KEY=${GOOGLE_DOC_AI_KEY}
-      - AWS_TEXTRACT_KEY=${AWS_TEXTRACT_KEY}
     ports:
       - "8787:8787"
     depends_on:

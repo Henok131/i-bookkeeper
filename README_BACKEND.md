@@ -22,3 +22,21 @@ Classifier: :8001, Fraud: :8002, Forecast: :8003
 - Files are uploaded to Supabase Storage (`receipts` bucket).
 - CSV import inserts transactions with needs_review=true.
 - See services/backend/src/docs/openapi.json for API surface.
+
+## Email (SendGrid)
+- Backend reads `SENDGRID_API_KEY` and `SENDGRID_FROM_EMAIL` from env; emails are sent when configured
+- OCR failures trigger an alert email automatically when providers fail
+- Test endpoint: `POST /admin/test-email` with JSON `{ to, subject, text }` and a valid JWT
+
+## OCR fallback alerts
+- OCR worker tries Google Document AI → AWS Textract → Local Tesseract
+- If all fail, backend logs and sends an email notification (when SendGrid configured)
+
+## Testing `/admin/test-email`
+- Use curl (replace TOKEN with Supabase JWT):
+```
+curl -X POST $BACKEND_URL/admin/test-email \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"to":"info@asenaytech.com","subject":"Test Alert from i-Bookkeeper","text":"Hello from i-Bookkeeper."}'
+```

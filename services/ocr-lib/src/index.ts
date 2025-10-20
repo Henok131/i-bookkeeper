@@ -1,0 +1,1 @@
+export { extractText as extractTextFromOCRLib } from "../../services/ocr-worker/src/index";
