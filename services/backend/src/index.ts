@@ -15,7 +15,8 @@ import path from "path";
 import { boot as bootOCRWorker } from "./workers/ocrWorker";
 
 const app = express();
-app.use(cors());
+const corsOrigin = process.env.CORS_ORIGIN ? new RegExp(process.env.CORS_ORIGIN) : true;
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(helmet());
 app.use(express.json({ limit: "1mb" }));
 app.use(httpLogger);
