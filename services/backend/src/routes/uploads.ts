@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/auth";
 import { buildReceiptPath, uploadBufferToBucket } from "../lib/storage";
 import { extractFromBuffer } from "../lib/ocr";
 import { adminSupabase } from "../lib/supabase";
+import { enqueueOCR } from "../lib/bull";
 
 const router = Router();
 
@@ -36,8 +37,6 @@ router.post("/upload-photo", requireAuth, upload.single("image"), async (req, re
 
     await uploadBufferToBucket("receipts", path, req.file.buffer, req.file.mimetype);
 
-    const extraction = await extractFromBuffer(req.file.originalname, req.file.buffer);
-
     const { data: inserted, error } = await adminSupabase
       .from("receipts")
       .insert({
@@ -45,16 +44,14 @@ router.post("/upload-photo", requireAuth, upload.single("image"), async (req, re
         file_name: req.file.originalname,
         file_url: path,
         file_type: req.file.mimetype,
-        status: "processed",
-        ocr_text: extraction.type === "csv" ? null : extraction.text,
-        parsed_data: extraction.type === "csv" ? { rows: (extraction as any).rows } : null,
+        status: "pending",
       })
       .select("id")
       .single();
 
     if (error) throw error;
-
-    return res.json({ ok: true, receiptId: inserted.id, path, ocr_text: (extraction as any).text ?? null });
+    await enqueueOCR({ userId, fileUrl: path, originalName: req.file.originalname, contentType: req.file.mimetype });
+    return res.json({ ok: true, receiptId: inserted.id, path, status: "queued" });
   } catch (err: any) {
     return res.status(500).json({ ok: false, error: err.message || "Upload failed" });
   }
@@ -69,8 +66,6 @@ router.post("/upload-document", requireAuth, upload.single("file"), async (req, 
 
     await uploadBufferToBucket("receipts", path, req.file.buffer, req.file.mimetype);
 
-    const extraction = await extractFromBuffer(req.file.originalname, req.file.buffer);
-
     const { data: inserted, error } = await adminSupabase
       .from("receipts")
       .insert({
@@ -78,16 +73,14 @@ router.post("/upload-document", requireAuth, upload.single("file"), async (req, 
         file_name: req.file.originalname,
         file_url: path,
         file_type: req.file.mimetype,
-        status: "processed",
-        ocr_text: extraction.type === "csv" ? null : extraction.text,
-        parsed_data: extraction.type === "csv" ? { rows: (extraction as any).rows } : null,
+        status: "pending",
       })
       .select("id")
       .single();
 
     if (error) throw error;
-
-    return res.json({ ok: true, receiptId: inserted.id, path, ocr_text: (extraction as any).text ?? null });
+    await enqueueOCR({ userId, fileUrl: path, originalName: req.file.originalname, contentType: req.file.mimetype });
+    return res.json({ ok: true, receiptId: inserted.id, path, status: "queued" });
   } catch (err: any) {
     return res.status(500).json({ ok: false, error: err.message || "Upload failed" });
   }
