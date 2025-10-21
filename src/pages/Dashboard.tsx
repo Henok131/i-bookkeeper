@@ -223,7 +223,12 @@ const Dashboard = () => {
             <CardTitle className="text-lg">Billing</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex gap-2">
+            <div className="flex gap-2 items-center">
+              {(planInfo?.plan || profile?.subscription_tier || 'free') === 'free' || (profile?.subscription_status === 'trialing') ? (
+                <div className="flex-1 p-3 rounded border border-primary/30 bg-primary/10 text-sm">
+                  ⏳ Limited-Time Offer: Upgrade to Pro and get 1 month free! 🎁
+                </div>
+              ) : null}
               <Button
                 variant="outline"
                 onClick={async ()=>{
