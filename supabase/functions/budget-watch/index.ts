@@ -34,7 +34,6 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
     // Get users to process
     let users: any[] = [];
@@ -83,26 +82,15 @@ serve(async (req) => {
         const percent = (spend / budget.monthly_limit) * 100;
 
         if (percent >= 90) {
-          // Generate tip using AI
-          const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${LOVABLE_API_KEY}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: "google/gemini-2.5-flash",
-              messages: [
-                {
-                  role: "user",
-                  content: `You spent ${spend.toFixed(2)} of ${budget.monthly_limit} budget on ${budget.category} (${percent.toFixed(0)}%). Give 1-2 sentence actionable tip to reduce spending. Professional tone.`
-                }
-              ]
-            }),
-          });
-
-          const aiData = await aiResponse.json();
-          const tip = aiData.choices[0].message.content;
+          // Heuristic tip without external AI
+          let tip = "Consider setting a tighter budget and reviewing recent purchases.";
+          if (percent >= 100) {
+            tip = `You've exceeded your ${budget.category} budget. Delay non-essential purchases and review subscriptions.`;
+          } else if (percent >= 95) {
+            tip = `You're at ${percent.toFixed(0)}% of your ${budget.category} budget. Plan to reduce spend next week.`;
+          } else if (percent >= 90) {
+            tip = `Close to budget limit for ${budget.category}. Look for quick wins like cheaper vendors.`;
+          }
 
           const type = percent >= 100 ? "budget_over" : "budget_warning";
           if (type === "budget_over") overs++;

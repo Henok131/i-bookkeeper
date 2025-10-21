@@ -26,45 +26,37 @@ serve(async (req) => {
   try {
     const { description, amount, text }: ClassifyRequest = await req.json();
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("Missing LOVABLE_API_KEY in environment");
-    }
-
-    const prompt = `Classify this expense and return strict JSON with keys: category, confidence.\n` +
-      `Valid categories: food_dining, transportation, utilities, rent_mortgage, office_supplies, equipment, services, travel, entertainment, healthcare, insurance, taxes, other.\n` +
-      `Description: ${description ?? ""}\n` +
-      `Amount: ${amount ?? ""}\n` +
-      `Text: ${(text ?? "").slice(0, 2000)}`;
-
     let category = "other";
-    let confidence = 0.5;
+    let confidence = 0.6;
 
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: "You are a precise expense classifier. Output only JSON." },
-          { role: "user", content: prompt },
-        ],
-      }),
-    });
+    const desc = `${description || ""} ${text || ""}`.toLowerCase();
+    const amt = typeof amount === 'string' ? Number(parseFloat(amount)) : Number(amount || 0);
 
-    if (aiResponse.ok) {
-      const aiJson = await aiResponse.json();
-      try {
-        const parsed = JSON.parse(aiJson?.choices?.[0]?.message?.content ?? "{}");
-        if (typeof parsed?.category === "string") category = String(parsed.category);
-        if (typeof parsed?.confidence === "number") confidence = Number(parsed.confidence);
-      } catch {
-        // ignore JSON parse errors, keep defaults
+    const rules: Array<{ match: (s: string) => boolean; category: string }> = [
+      { match: s => /uber|lyft|taxi|fuel|gas|shell|chevron/.test(s), category: 'transportation' },
+      { match: s => /walmart|costco|target|staples|office|paper|pen|amazon/.test(s), category: 'office_supplies' },
+      { match: s => /restaurant|diner|mcdonald|burger|pizza|cafe|coffee|starbucks|lidl|aldi|grocery|grocer/.test(s), category: 'food_dining' },
+      { match: s => /aws|gcp|azure|consult|service|saas|subscription/.test(s), category: 'services' },
+      { match: s => /hotel|airbnb|flight|airlines|booking|expedia/.test(s), category: 'travel' },
+      { match: s => /doctor|clinic|pharmacy|medic|dental|hospital/.test(s), category: 'healthcare' },
+      { match: s => /insurance|premium|insur/.test(s), category: 'insurance' },
+      { match: s => /rent|mortgage|landlord/.test(s), category: 'rent_mortgage' },
+      { match: s => /electric|water|gas bill|utility|utilities|comcast|verizon|internet/.test(s), category: 'utilities' },
+      { match: s => /camera|laptop|printer|equipment|machinery/.test(s), category: 'equipment' },
+      { match: s => /tax\b|irs|vat|sales tax/.test(s), category: 'taxes' },
+      { match: s => /movie|theater|netflix|spotify|entertainment/.test(s), category: 'entertainment' },
+    ];
+
+    for (const r of rules) {
+      if (r.match(desc)) {
+        category = r.category;
+        confidence = 0.8;
+        break;
       }
     }
+
+    // simple amount-based heuristic bumps
+    if (amt > 1000 && category === 'food_dining') confidence = 0.5; // unlikely food
 
     // Normalize unexpected category values
     const allowed = new Set([

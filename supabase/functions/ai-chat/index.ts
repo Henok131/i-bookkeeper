@@ -20,7 +20,6 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
     // Fetch user transactions (context)
     const { data: transactions } = await supabaseClient
@@ -97,25 +96,17 @@ Do NOT show raw SQL, JSON, or database structure. Respond naturally and clearly.
       { role: "user", content: message },
     ];
 
-    // 🔗 Call AI Model
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages,
-      }),
-    });
-
-    if (!aiResponse.ok) {
-      throw new Error("AI chat failed");
+    // Deterministic simple Q&A without external AI
+    const q = String(message || '').toLowerCase();
+    let response = "I can help summarize your spending. Ask things like 'top category' or 'total spent this month'.";
+    if (/top category|top spend|largest category/.test(q)) {
+      const top = Object.entries(context.topCategories || {}).sort((a: any, b: any) => Number(b[1]) - Number(a[1]))[0];
+      response = top ? `Your top category is ${top[0]} with $${Number(top[1]).toFixed(2)}.` : "I couldn't find a top category yet.";
+    } else if (/total.*(month|spent)|spent.*(month)/.test(q)) {
+      response = `You have ${context.totalTransactions} transactions totaling $${context.totalSpent.toFixed(2)}.`;
+    } else if (/plan|upgrade|subscription/.test(q)) {
+      response = `You're on the ${context.subscription} plan and have used ${context.uploadsUsed} uploads this month.`;
     }
-
-    const aiData = await aiResponse.json();
-    const response = aiData.choices?.[0]?.message?.content || "Sorry, I couldn’t process that.";
 
     return new Response(JSON.stringify({ response }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

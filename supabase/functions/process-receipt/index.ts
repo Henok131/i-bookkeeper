@@ -63,10 +63,8 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("Missing LOVABLE_API_KEY in environment");
-    }
+    // Optional external OCR service for images (self-hosted)
+    const OCR_SERVICE_URL = Deno.env.get("OCR_SERVICE_URL");
 
     // ---- Parse QR Payload ----
     let qrData: any = null;
@@ -82,44 +80,20 @@ serve(async (req) => {
     let ocrData: any = null;
     const flags: string[] = [];
 
-    if (imageUrl) {
-      const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
-          messages: [
-            {
-              role: "system",
-              content:
-                `Extract all visible receipt data and return strict JSON:
-                {"date":"YYYY-MM-DD","vendor":"string","amount":0.00,"tax":0.00,"currency":"USD","items":["item1","item2"],"quality":"clear|blurry"}`,
-            },
-            {
-              role: "user",
-              content: [
-                { type: "text", text: "Extract all data from this receipt image." },
-                { type: "image_url", image_url: { url: imageUrl } },
-              ],
-            },
-          ],
-        }),
-      });
-
-      if (aiResponse.ok) {
-        const aiJson = await aiResponse.json();
-        try {
-          ocrData = JSON.parse(aiJson?.choices?.[0]?.message?.content ?? "{}");
-        } catch {
-          console.warn("[process-receipt] AI returned invalid JSON");
+    if (imageUrl && OCR_SERVICE_URL) {
+      try {
+        const resp = await fetch(OCR_SERVICE_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageUrl }),
+        });
+        if (resp.ok) {
+          ocrData = await resp.json();
+        } else {
+          console.warn("[process-receipt] OCR service failed", resp.status);
         }
-
-        if (ocrData?.quality === "blurry") flags.push("blurry");
-      } else {
-        console.warn("[process-receipt] AI OCR request failed", aiResponse.status);
+      } catch (e) {
+        console.warn("[process-receipt] OCR service error", e);
       }
     }
 
