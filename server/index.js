@@ -133,6 +133,29 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async
         }
         break;
       }
+      case "customer.subscription.created": {
+        const sub = event.data.object;
+        const customerId = sub.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id,email').eq('stripe_customer_id', customerId).maybeSingle();
+        if (prof?.id) {
+          // Trial start email
+          await supabaseAdmin.from('email_queue').insert({ user_id: prof.id, email: prof.email, subject: 'Welcome to i-Bookkeeper', body: 'Thanks for starting your trial! Here are next steps...' });
+          if (sub.trial_end) {
+            const threeDaysBefore = new Date(sub.trial_end*1000 - 3*24*60*60*1000).toISOString();
+            await supabaseAdmin.from('email_queue').insert({ user_id: prof.id, email: prof.email, subject: 'Your trial ends soon', body: 'Upgrade now to continue access.', scheduled_at: threeDaysBefore });
+          }
+        }
+        break;
+      }
+      case "customer.subscription.deleted": {
+        const sub = event.data.object;
+        const customerId = sub.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id,email').eq('stripe_customer_id', customerId).maybeSingle();
+        if (prof?.id) {
+          await supabaseAdmin.from('email_queue').insert({ user_id: prof.id, email: prof.email, subject: 'Sorry to see you go', body: 'We would love your feedback. How can we improve?' });
+        }
+        break;
+      }
       case "invoice.payment_failed":
       case "invoice.payment_succeeded": {
         const invoice = event.data.object;

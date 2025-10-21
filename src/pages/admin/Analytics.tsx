@@ -9,7 +9,7 @@ export default function AdminAnalytics() {
   const [planUsage, setPlanUsage] = useState<any[]>([]);
 
   useEffect(()=>{ (async()=>{
-    const { data: profiles } = await supabase.from('profiles').select('subscription_tier, monthly_uploads_used, created_at');
+    const { data: profiles } = await supabase.from('profiles').select('subscription_tier, monthly_uploads_used, created_at, subscription_status');
     // Simple mocks: monthly sums by created_at month
     const byMonth: Record<string, number> = {};
     (profiles||[]).forEach((p:any)=>{
@@ -23,6 +23,15 @@ export default function AdminAnalytics() {
     (profiles||[]).forEach((p:any)=>{ plans[p.subscription_tier] = (plans[p.subscription_tier]||0)+1; });
     setPlanUsage(Object.entries(plans).map(([name, value])=>({ name, value })));
   })(); },[]);
+
+  // Simple derived metrics (optional)
+  const signupsPerDay = uploadsPerMonth.map(x=>({ ...x }));
+  const trialToPaid = (()=>{
+    const paid = (planUsage||[]).filter((p:any)=>['starter','pro','business','enterprise'].includes((p.name||'').toLowerCase())).reduce((s:number,r:any)=>s+Number(r.value||0),0);
+    const total = (planUsage||[]).reduce((s:number,r:any)=>s+Number(r.value||0),0);
+    const rate = total>0 ? Math.round((paid/total)*100) : 0;
+    return rate;
+  })();
 
   const colors = ['#8884d8','#82ca9d','#ffc658','#ff8042','#8dd1e1'];
 

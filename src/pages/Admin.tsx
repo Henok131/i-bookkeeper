@@ -9,6 +9,7 @@ import AdminAnalytics from "./admin/Analytics";
 import AdminAudit from "./admin/Audit";
 import AdminSettings from "./admin/Settings";
 import AdminBilling from "./admin/Billing";
+import AdminCRM from "./admin/CRM";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 
 export default function Admin() {
@@ -23,6 +24,7 @@ export default function Admin() {
             <CardContent className="pt-6">
               <PageTabs defaultTab="users" tabs={[
                 { value: 'users', label: 'Users', content: <AdminUsers /> },
+                { value: 'crm', label: 'CRM', content: <AdminCRM /> },
                 { value: 'plans', label: 'Plans', content: <AdminPlans /> },
                 { value: 'analytics', label: 'Analytics', content: <AdminAnalytics /> },
                 { value: 'audit', label: 'Audit Logs', content: <AdminAudit /> },
