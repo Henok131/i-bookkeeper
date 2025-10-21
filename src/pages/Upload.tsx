@@ -4,6 +4,7 @@ import { extractFile, insertTransactionsFromParsedText, canUploadToday, recordRe
 import { supabase } from "@/integrations/supabase/client";
 import { canUploadReceipts } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { t } from "@/i18n";
 
 // 🧠 1. Parse lines like: 01.04.2025 Lidl -8,90 €
 function parseBankText(text: string): {
@@ -147,7 +148,7 @@ export default function Upload() {
 
   return (
     <div className="p-6 text-white">
-      <h1 className="text-2xl font-bold mb-4">Upload AI Receipt</h1>
+      <h1 className="text-2xl font-bold mb-4">{t('upload.title')}</h1>
 
       <div className="mb-4 flex items-center gap-3">
         <button onClick={()=>setManualMode(m=>!m)} className="px-3 py-1 border rounded text-sm">
@@ -168,7 +169,7 @@ export default function Upload() {
         disabled={busy}
         className="mt-2 px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700"
       >
-        {busy ? "Processing..." : "Upload and Process"}
+        {busy ? t('upload.processing') : t('upload.upload_and_process')}
       </button>)}
 
       {manualMode && (

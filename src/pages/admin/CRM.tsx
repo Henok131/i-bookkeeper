@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { t } from "@/i18n";
 
 export default function AdminCRM() {
   const [rows, setRows] = useState<any[]>([]);
@@ -37,21 +38,21 @@ export default function AdminCRM() {
 
   return (
     <Card>
-      <CardHeader><CardTitle>CRM</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{t('crm.title')}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
-          <Input placeholder="Location" value={filters.location||''} onChange={(e)=>setFilters({...filters, location: e.target.value})} />
-          <Input placeholder="Plan" value={filters.plan||''} onChange={(e)=>setFilters({...filters, plan: e.target.value})} />
+          <Input placeholder={t('crm.location')} value={filters.location||''} onChange={(e)=>setFilters({...filters, location: e.target.value})} />
+          <Input placeholder={t('crm.plan')} value={filters.plan||''} onChange={(e)=>setFilters({...filters, plan: e.target.value})} />
           <Input type="date" value={filters.start||''} onChange={(e)=>setFilters({...filters, start: e.target.value})} />
           <Input type="date" value={filters.end||''} onChange={(e)=>setFilters({...filters, end: e.target.value})} />
-          <button className="border rounded px-3" onClick={load}>Apply</button>
+          <button className="border rounded px-3" onClick={load}>{t('crm.apply')}</button>
         </div>
         <div className="flex gap-2">
-          <button className="border rounded px-3" onClick={exportCsv}>Export CSV</button>
+          <button className="border rounded px-3" onClick={exportCsv}>{t('crm.export_csv')}</button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr><th className="p-2 text-left">Email</th><th className="p-2">Company</th><th className="p-2">Phone</th><th className="p-2">Location</th><th className="p-2">Plan</th><th className="p-2">Signup</th><th className="p-2">CRM Notes</th></tr></thead>
+            <thead><tr><th className="p-2 text-left">{t('crm.email')}</th><th className="p-2">{t('crm.company')}</th><th className="p-2">{t('crm.phone')}</th><th className="p-2">{t('crm.location')}</th><th className="p-2">{t('crm.plan')}</th><th className="p-2">{t('crm.signup_date')}</th><th className="p-2">{t('crm.notes')}</th></tr></thead>
             <tbody>
               {rows.map((r:any)=>(
                 <tr key={r.id} className="border-b">

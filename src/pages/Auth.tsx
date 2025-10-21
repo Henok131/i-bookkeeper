@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Calculator, Mail, Lock, ArrowLeft, User, Receipt, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { t } from "@/i18n";
 
 const Auth = () => {
   const navigate = useNavigate();
@@ -91,7 +92,7 @@ const Auth = () => {
         className="absolute top-8 left-8 z-10 hover:bg-secondary"
       >
         <ArrowLeft className="mr-2 h-4 w-4" />
-        Back
+        {t('auth.logout')}
       </Button>
 
       {/* Auth Card */}
@@ -113,10 +114,10 @@ const Auth = () => {
           <Tabs defaultValue="signin" className="w-full">
             <TabsList className="grid w-full grid-cols-2 glass-card mb-6">
               <TabsTrigger value="signin" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                Sign In
+                {t('auth.sign_in')}
               </TabsTrigger>
               <TabsTrigger value="signup" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                Sign Up
+                {t('auth.signup')}
               </TabsTrigger>
             </TabsList>
 
@@ -157,7 +158,7 @@ const Auth = () => {
                   disabled={loading}
                   className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-semibold hover-lift"
                 >
-                  {loading ? "Loading..." : "Sign In"}
+                  {loading ? "Loading..." : t('auth.sign_in')}
                 </Button>
                 
                 <div className="relative">
@@ -165,7 +166,7 @@ const Auth = () => {
                     <span className="w-full border-t border-border" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+                    <span className="bg-card px-2 text-muted-foreground">{t('auth.continue_with')}</span>
                   </div>
                 </div>
 
@@ -194,7 +195,7 @@ const Auth = () => {
                       fill="#EA4335"
                     />
                   </svg>
-                  Sign in with Google
+                  {t('auth.sign_in_google')}
                 </Button>
               </form>
             </TabsContent>
@@ -252,7 +253,7 @@ const Auth = () => {
                   disabled={loading}
                   className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-semibold hover-lift"
                 >
-                  {loading ? "Loading..." : "Create Account"}
+                  {loading ? "Loading..." : t('auth.create_account')}
                 </Button>
 
                 <div className="relative">
@@ -260,7 +261,7 @@ const Auth = () => {
                     <span className="w-full border-t border-border" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+                    <span className="bg-card px-2 text-muted-foreground">{t('auth.continue_with')}</span>
                   </div>
                 </div>
 
@@ -289,7 +290,7 @@ const Auth = () => {
                       fill="#EA4335"
                     />
                   </svg>
-                  Sign up with Google
+                  {t('auth.sign_up_google')}
                 </Button>
               </form>
             </TabsContent>
