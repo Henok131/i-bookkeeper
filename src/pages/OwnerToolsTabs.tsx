@@ -1,4 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { 
@@ -515,3 +517,39 @@ export const GrowthTab = () => (
     </Card>
   </div>
 );
+
+export const AuditTab = () => {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => {
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const { data } = await supabase
+        .from('audit_logs')
+        .select('created_at, action_type, table_name, row_id')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      setRows(data || []);
+    })();
+  }, []);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Audit Logs</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="text-sm text-muted-foreground">Latest 50 entries</div>
+        <div className="mt-3 space-y-2">
+          {rows.map((r, i) => (
+            <div key={i} className="text-xs border-b border-border/50 pb-2">
+              <span className="opacity-70">{new Date(r.created_at).toLocaleString()} • </span>
+              <span className="font-medium">{r.action_type}</span> on <span className="font-mono">{r.table_name}</span>
+              {r.row_id ? (<span> (id {r.row_id})</span>) : null}
+            </div>
+          ))}
+          {rows.length === 0 && <div className="text-xs opacity-70">No audit logs or insufficient permissions.</div>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -68,6 +68,25 @@ export const AnalyticsTab = () => {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      {/* Reports quick links */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>Trial Balance</CardTitle>
+            <CardDescription>Export CSV</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <a
+              className="text-xs underline"
+              href={`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reports/trial-balance?company_id=${(await supabase.auth.getUser()).data.user?.id}&start=${new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10)}&end=${new Date().toISOString().slice(0,10)}&format=csv`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Download current month
+            </a>
+          </CardContent>
+        </Card>
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
