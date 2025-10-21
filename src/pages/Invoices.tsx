@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import AttachmentUploader from "@/components/AttachmentUploader";
 
 export default function Invoices() {
   const [userId, setUserId] = useState<string>("");
@@ -15,6 +16,8 @@ export default function Invoices() {
   const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0,10));
   const [dueDate, setDueDate] = useState<string>("");
   const [contactId, setContactId] = useState<string>("");
+  const [currentInvoiceId, setCurrentInvoiceId] = useState<string>("");
+  const [currentPaymentId, setCurrentPaymentId] = useState<string>("");
   const [lines, setLines] = useState<{ description: string; qty: string; unit_price: string; account_id: string }[]>([
     { description: "", qty: "1", unit_price: "0.00", account_id: "" }
   ]);
@@ -56,6 +59,7 @@ export default function Invoices() {
         .select('id')
         .single();
       if (invErr) throw invErr;
+      setCurrentInvoiceId(inv!.id);
       const invoice_id = inv!.id;
       // Insert lines
       const payload = lines.map((l)=>({ invoice_id, description: l.description, qty: parseFloat(l.qty||'0')||0, unit_price: parseFloat(l.unit_price||'0')||0, account_id: l.account_id }));
@@ -84,8 +88,34 @@ export default function Invoices() {
         .single();
       if (pErr) throw pErr;
       const payment_id = pay!.id;
+      setCurrentPaymentId(payment_id);
       const { error: appErr } = await supabase.from('payment_applications').insert({ payment_id, invoice_id: invoice.id, amount: invoice.total });
       if (appErr) throw appErr;
+
+      // Create Journal Entry: Debit Cash (1000), Credit AR (1100)
+      const { data: cashAcct } = await supabase.from('accounts').select('id,code').eq('company_id', userId).eq('code','1000').single();
+      const { data: arAcct } = await supabase.from('accounts').select('id,code').eq('company_id', userId).eq('code','1100').single();
+      if (!cashAcct?.id || !arAcct?.id) {
+        toast.error('Missing Cash (1000) or AR (1100) account');
+      } else {
+        const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/post-transaction`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: new Date().toISOString().slice(0,10), memo: `Invoice payment ${invoice.id}`,
+            company_id: userId,
+            lines: [
+              { account_id: cashAcct.id, amount: Number(invoice.total), description: 'Payment received' },
+              { account_id: arAcct.id, amount: -Number(invoice.total), description: 'Reduce AR' },
+            ]
+          })
+        });
+        const json = await res.json();
+        if (res.ok && json?.ok) {
+          // Link JE to payment
+          await supabase.from('payments').update({ journal_id: json.journal_id }).eq('id', payment_id);
+          await supabase.from('invoices').update({ status: 'paid', journal_id: json.journal_id }).eq('id', invoice.id);
+        }
+      }
       toast.success('Marked as paid');
     } catch (e:any) {
       toast.error(e.message || 'Payment failed');
@@ -148,6 +178,18 @@ export default function Invoices() {
             </div>
           </div>
           <div className="flex justify-end"><Button onClick={createInvoice} disabled={busy}>Create Invoice</Button></div>
+          {currentInvoiceId && (
+            <div>
+              <label className="text-xs opacity-70">Attachments</label>
+              <AttachmentUploader linkedTable="invoices" linkedId={currentInvoiceId} />
+            </div>
+          )}
+          {currentPaymentId && (
+            <div>
+              <label className="text-xs opacity-70">Payment Attachments</label>
+              <AttachmentUploader linkedTable="payments" linkedId={currentPaymentId} />
+            </div>
+          )}
         </CardContent>
       </Card>
 

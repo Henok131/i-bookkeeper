@@ -22,6 +22,8 @@ export const AnalyticsTab = () => {
   const [categoryData, setCategoryData] = useState(defaultCategoryData);
   const [trend, setTrend] = useState(trendData);
   const [totals, setTotals] = useState<{ totalReceiptsThisMonth: number; totalExpenses: number }>({ totalReceiptsThisMonth: 0, totalExpenses: 0 });
+  const [roles, setRoles] = useState<string[]>([]);
+  useEffect(()=>{ (async()=>{ const { data } = await supabase.from('user_roles').select('role'); setRoles((data||[]).map((r:any)=>r.role)); })(); },[]);
 
   useEffect(() => {
     let mounted = true;
@@ -68,6 +70,28 @@ export const AnalyticsTab = () => {
 
   return (
     <div className="space-y-4 md:space-y-6">
+      {roles.includes('owner') || roles.includes('admin') ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Owner KPI Highlights</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>Total Expenses (MTD): <strong>${totals.totalExpenses.toFixed(2)}</strong></div>
+              <div>Receipts (MTD): <strong>{totals.totalReceiptsThisMonth}</strong></div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : roles.includes('accountant') ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Accountant Shortcuts</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-sm">Focus: Reconciliation, Aging, P&L</div>
+          </CardContent>
+        </Card>
+      ) : null}
       {/* Reports quick links */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card>

@@ -54,6 +54,18 @@ serve(async (req) => {
       rows = data || [];
       title = 'Balance Sheet';
       period = `As of ${as_of}`;
+    } else if (report === 'ar-aging') {
+      const { data, error } = await supabase.from('v_ar_aging').select('*').eq('company_id', company_id);
+      if (error) throw error;
+      rows = data || [];
+      title = 'AR Aging';
+      period = 'As of ' + new Date().toISOString().slice(0,10);
+    } else if (report === 'ap-aging') {
+      const { data, error } = await supabase.from('v_ap_aging').select('*').eq('company_id', company_id);
+      if (error) throw error;
+      rows = data || [];
+      title = 'AP Aging';
+      period = 'As of ' + new Date().toISOString().slice(0,10);
     } else {
       return new Response(JSON.stringify({ error: 'Unknown report' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }

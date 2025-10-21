@@ -41,6 +41,7 @@ const Dashboard = () => {
     receiptsUploaded: 0,
     monthlyUploads: 0,
   });
+  const [alerts, setAlerts] = useState<{ overdueInvoices: number; overdueBills: number }>()
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -93,6 +94,12 @@ const Dashboard = () => {
         monthlyUploads: profile?.monthly_uploads_used || 0,
       });
     }
+    // Overdue counts for alerts
+    const [arAging, apAging] = await Promise.all([
+      supabase.from('v_ar_aging').select('invoice_id').eq('company_id', userId).neq('bucket','current'),
+      supabase.from('v_ap_aging').select('bill_id').eq('company_id', userId).neq('bucket','current'),
+    ]);
+    setAlerts({ overdueInvoices: arAging.data?.length || 0, overdueBills: apAging.data?.length || 0 });
   };
 
   const getUploadLimit = () => {
@@ -276,6 +283,24 @@ const Dashboard = () => {
             </div>
           </CardContent>
         </Card>
+
+        {(isOwner || isAccountant) && alerts && (
+          <Card className="stat-card hover-glow animate-fade-up">
+            <CardHeader>
+              <CardTitle>Alerts</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+                  Overdue Invoices: <strong>{alerts.overdueInvoices}</strong>
+                </div>
+                <div className="p-3 rounded-lg bg-amber-200/10 border border-amber-200/20">
+                  Bills Due: <strong>{alerts.overdueBills}</strong>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Key Metrics Row */}
         <Card className="stat-card hover-glow animate-fade-up">

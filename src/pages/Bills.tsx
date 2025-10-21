@@ -82,6 +82,29 @@ export default function Bills() {
       const payment_id = pay!.id;
       const { error: appErr } = await supabase.from('payment_applications').insert({ payment_id, bill_id: bill.id, amount: bill.total });
       if (appErr) throw appErr;
+      // Create Journal Entry: Debit AP (2000), Credit Cash (1000)
+      const { data: cashAcct } = await supabase.from('accounts').select('id,code').eq('company_id', userId).eq('code','1000').single();
+      const { data: apAcct } = await supabase.from('accounts').select('id,code').eq('company_id', userId).eq('code','2000').single();
+      if (!cashAcct?.id || !apAcct?.id) {
+        toast.error('Missing Cash (1000) or AP (2000) account');
+      } else {
+        const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/post-transaction`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: new Date().toISOString().slice(0,10), memo: `Bill payment ${bill.id}`,
+            company_id: userId,
+            lines: [
+              { account_id: apAcct.id, amount: Number(bill.total), description: 'Reduce AP' },
+              { account_id: cashAcct.id, amount: -Number(bill.total), description: 'Cash out' },
+            ]
+          })
+        });
+        const json = await res.json();
+        if (res.ok && json?.ok) {
+          await supabase.from('payments').update({ journal_id: json.journal_id }).eq('id', payment_id);
+          await supabase.from('bills').update({ status: 'paid', journal_id: json.journal_id }).eq('id', bill.id);
+        }
+      }
       toast.success('Bill marked as paid');
     } catch (e:any) {
       toast.error(e.message || 'Payment failed');

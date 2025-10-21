@@ -171,6 +171,7 @@ function AgingTable({ rows }: { rows: any[] }) {
 function ARAging({ userId }: { userId: string }) {
   const [rows, setRows] = useState<any[]>([]);
   const base = `${import.meta.env.VITE_SUPABASE_URL}`;
+  const pdfBase = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reports-pdf`;
   useEffect(()=>{
     (async()=>{
       const { data } = await supabase.from('v_ar_aging').select('*').eq('company_id', userId);
@@ -183,6 +184,9 @@ function ARAging({ userId }: { userId: string }) {
         <Button asChild variant="outline" size="sm">
           <a href={`${base}/rest/v1/v_ar_aging?company_id=eq.${userId}&select=*`} target="_blank" rel="noreferrer">CSV/JSON</a>
         </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href={`${pdfBase}?report=ar-aging&company_id=${userId}`} target="_blank" rel="noreferrer">PDF</a>
+          </Button>
       </div>
       <AgingTable rows={rows} />
     </div>
@@ -204,6 +208,9 @@ function APAging({ userId }: { userId: string }) {
         <Button asChild variant="outline" size="sm">
           <a href={`${base}/rest/v1/v_ap_aging?company_id=eq.${userId}&select=*`} target="_blank" rel="noreferrer">CSV/JSON</a>
         </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href={`${pdfBase}?report=ap-aging&company_id=${userId}`} target="_blank" rel="noreferrer">PDF</a>
+          </Button>
       </div>
       <AgingTable rows={rows} />
     </div>
