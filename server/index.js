@@ -4,6 +4,9 @@ import cors from "cors";
 import multer from "multer";
 import fs from "fs/promises";
 import path from "path";
+import Stripe from "stripe";
+import dotenv from "dotenv";
+import { z } from "zod";
 
 // FIXED pdf-parse import for ESM
 import { createRequire } from "module";
@@ -15,6 +18,7 @@ import mammoth from "mammoth";
 import { parse as csvParse } from "csv-parse/sync";
 
 
+dotenv.config();
 const app = express();
 app.use(cors({ origin: "*"}));
 
@@ -24,6 +28,110 @@ const ok = (data) => ({ ok: true, ...data });
 const fail = (message) => ({ ok: false, error: message });
 
 app.get("/healthz", (_req, res) => res.json(ok({ status: "up" })));
+// ===== Stripe Setup =====
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", { apiVersion: "2024-06-20" });
+
+// Use raw body for webhook signature verification
+app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+  const sig = req.headers["stripe-signature"];
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || "";
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+  } catch (err) {
+    console.error("Webhook signature verification failed.", err);
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  try {
+    // Optional: persist event for audit (requires a table); logging for now
+    console.log("[stripe] event:", event.type);
+
+    switch (event.type) {
+      case "customer.subscription.created":
+      case "customer.subscription.updated":
+      case "customer.subscription.deleted": {
+        const sub = event.data.object;
+        // Map subscription to our user via metadata or customer lookup
+        // TODO: look up supabase profile by stripe_customer_id and update subscription_tier, expires_at, etc.
+        break;
+      }
+      case "checkout.session.completed": {
+        const session = event.data.object;
+        // Grant access / tag plan tier based on session metadata/price
+        break;
+      }
+      // Handle rest of the declared events implicitly via logging
+      default:
+        break;
+    }
+  } catch (err) {
+    console.error("[stripe] handler error", err);
+    return res.status(500).send("handler error");
+  }
+
+  res.json({ received: true });
+});
+
+// Parse JSON after webhook (raw) route
+app.use(express.json());
+
+// Create Checkout Session
+app.post("/api/stripe/create-checkout-session", async (req, res) => {
+  const schema = z.object({
+    priceId: z.string(),
+    userId: z.string(),
+    successUrl: z.string().url(),
+    cancelUrl: z.string().url(),
+  });
+  const parse = schema.safeParse(req.body);
+  if (!parse.success) return res.status(400).json(fail("Invalid payload"));
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      line_items: [{ price: parse.data.priceId, quantity: 1 }],
+      success_url: parse.data.successUrl,
+      cancel_url: parse.data.cancelUrl,
+      metadata: { userId: parse.data.userId },
+      // customer lookup can be added here using Supabase stored stripe_customer_id
+    });
+    res.json(ok({ id: session.id, url: session.url }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json(fail("Stripe error"));
+  }
+});
+
+// Billing Portal
+app.post("/api/stripe/create-portal-session", async (req, res) => {
+  const schema = z.object({ customerId: z.string(), returnUrl: z.string().url() });
+  const parse = schema.safeParse(req.body);
+  if (!parse.success) return res.status(400).json(fail("Invalid payload"));
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer: parse.data.customerId,
+      return_url: parse.data.returnUrl,
+    });
+    res.json(ok({ url: session.url }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json(fail("Stripe portal error"));
+  }
+});
+
+// Cancel subscription
+app.post("/api/stripe/cancel-subscription", async (req, res) => {
+  const schema = z.object({ subscriptionId: z.string() });
+  const parse = schema.safeParse(req.body);
+  if (!parse.success) return res.status(400).json(fail("Invalid payload"));
+  try {
+    const sub = await stripe.subscriptions.update(parse.data.subscriptionId, { cancel_at_period_end: true });
+    res.json(ok({ status: sub.status }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json(fail("Cancel failed"));
+  }
+});
 
 app.post("/extract", upload.single("file"), async (req, res) => {
   if (!req.file) return res.status(400).json(fail("No file uploaded"));

@@ -165,6 +165,34 @@ const Dashboard = () => {
           </CardContent>
         </Card>
 
+        <Card className="stat-card hover-glow animate-fade-up">
+          <CardHeader>
+            <CardTitle className="text-lg">Billing</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                onClick={async ()=>{
+                  const priceId = prompt('Enter Stripe Price ID (e.g., price_xxx)') || '';
+                  if (!priceId || !user?.id) return;
+                  const res = await fetch('/api/stripe/create-checkout-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ priceId, userId: user.id, successUrl: window.location.origin + '/dashboard', cancelUrl: window.location.origin + '/dashboard' })});
+                  const json = await res.json(); if (json?.url) window.location.href = json.url;
+                }}
+              >Subscribe</Button>
+              <Button
+                variant="outline"
+                onClick={async ()=>{
+                  const customerId = prompt('Stripe Customer ID') || '';
+                  if (!customerId) return;
+                  const res = await fetch('/api/stripe/create-portal-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ customerId, returnUrl: window.location.origin + '/dashboard' })});
+                  const json = await res.json(); if (json?.url) window.location.href = json.url;
+                }}
+              >Manage Billing</Button>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Monthly Savings Meter */}
         <Card className="stat-card hover-glow animate-fade-up neon-border bg-gradient-to-br from-primary/10 to-accent/10">
           <CardHeader>
