@@ -41,6 +41,7 @@ const Dashboard = () => {
     receiptsUploaded: 0,
     monthlyUploads: 0,
   });
+  const [planInfo, setPlanInfo] = useState<{ plan: string; uploads_used: number; uploads_limit: number } | null>(null);
   const [alerts, setAlerts] = useState<{ overdueInvoices: number; overdueBills: number; anomalies: number }>()
 
   useEffect(() => {
@@ -51,6 +52,7 @@ const Dashboard = () => {
         setUser(session.user);
         loadProfile(session.user.id);
         loadStats(session.user.id);
+        loadPlan(session.user.id);
       }
     });
 
@@ -77,6 +79,14 @@ const Dashboard = () => {
     } else {
       setProfile(data);
     }
+  };
+
+  const loadPlan = async (userId: string) => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/plan?userId=${userId}`);
+      const data = await res.json();
+      if (res.ok) setPlanInfo(data);
+    } catch {}
   };
 
   const loadStats = async (userId: string) => {
@@ -131,23 +141,26 @@ const Dashboard = () => {
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-primary" />
-              Your Plan: {profile?.subscription_tier?.toUpperCase() || "FREE"}
+              Your Plan: {(planInfo?.plan || profile?.subscription_tier || 'free')?.toUpperCase()} · {planInfo ? (planInfo.uploads_limit - planInfo.uploads_used) : (getUploadLimit() - stats.monthlyUploads)} uploads left
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span>Monthly Uploads</span>
-                <span className="font-semibold text-primary animate-counter">{stats.monthlyUploads} / {getUploadLimit()}</span>
+                <span className="font-semibold text-primary animate-counter">{planInfo?.uploads_used ?? stats.monthlyUploads} / {planInfo?.uploads_limit ?? getUploadLimit()}</span>
               </div>
-              <Progress value={(stats.monthlyUploads / getUploadLimit()) * 100} className="h-2" />
+              <Progress value={(((planInfo?.uploads_used ?? stats.monthlyUploads) / (planInfo?.uploads_limit ?? getUploadLimit())) * 100)} className="h-2" />
               {stats.monthlyUploads >= getUploadLimit() ? (
                 <p className="text-sm text-destructive">Upload limit reached. Upgrade your plan!</p>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {getUploadLimit() - stats.monthlyUploads} uploads remaining this month
+                  {(planInfo?.uploads_limit ?? getUploadLimit()) - (planInfo?.uploads_used ?? stats.monthlyUploads)} uploads remaining this month
                 </p>
               )}
+              <div>
+                <Button variant="outline" className="mt-2">Upgrade Plan</Button>
+              </div>
             </div>
           </CardContent>
         </Card>

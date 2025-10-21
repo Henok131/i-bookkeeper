@@ -144,26 +144,15 @@ export async function canUploadToday(): Promise<{ allowed: boolean; reason?: str
   const userId = auth.user?.id;
   if (!userId) return { allowed: false, reason: "Not authenticated" };
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("subscription_tier")
-    .eq("id", userId)
-    .single();
-
-  const tier = (profile?.subscription_tier as string) || "free";
-  if (tier !== "free") return { allowed: true };
-
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
-  const { count } = await supabase
-    .from("receipts")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .gte("uploaded_at", startOfDay.toISOString());
-
-  const used = count || 0;
-  if (used >= 2) return { allowed: false, reason: "Daily upload limit reached (free tier)" };
-  return { allowed: true };
+  try {
+    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/plan?userId=${userId}`);
+    const data = await res.json();
+    if (!res.ok) return { allowed: true };
+    if ((data.uploads_used ?? 0) >= (data.uploads_limit ?? 999999)) return { allowed: false, reason: "Upload limit exceeded. Upgrade to continue." };
+    return { allowed: true };
+  } catch {
+    return { allowed: true };
+  }
 }
 
 // ✅ Record a placeholder receipt row to track uploads
