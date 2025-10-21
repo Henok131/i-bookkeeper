@@ -86,6 +86,20 @@ export default function ReportsTabs() {
               )
             },
             {
+              value: "ar-aging",
+              label: "AR Aging",
+              content: (
+                <ARAging userId={userId} />
+              )
+            },
+            {
+              value: "ap-aging",
+              label: "AP Aging",
+              content: (
+                <APAging userId={userId} />
+              )
+            },
+            {
               value: "bs",
               label: "Balance Sheet",
               content: (
@@ -126,5 +140,72 @@ export default function ReportsTabs() {
         />
       </CardContent>
     </Card>
+  );
+}
+
+function AgingTable({ rows }: { rows: any[] }) {
+  const columns = ["id","contact_id","date","due_date","total","paid","balance","bucket"];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead><tr>{columns.map((c)=>(<th key={c} className="text-left p-2 border-b">{c}</th>))}</tr></thead>
+        <tbody>
+          {rows.map((r,i)=>(
+            <tr key={i} className="border-b">
+              <td className="p-2">{r.invoice_id || r.bill_id}</td>
+              <td className="p-2">{r.contact_id}</td>
+              <td className="p-2">{r.date}</td>
+              <td className="p-2">{r.due_date}</td>
+              <td className="p-2">{r.total}</td>
+              <td className="p-2">{r.paid}</td>
+              <td className="p-2">{r.balance}</td>
+              <td className="p-2">{r.bucket}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ARAging({ userId }: { userId: string }) {
+  const [rows, setRows] = useState<any[]>([]);
+  const base = `${import.meta.env.VITE_SUPABASE_URL}`;
+  useEffect(()=>{
+    (async()=>{
+      const { data } = await supabase.from('v_ar_aging').select('*').eq('company_id', userId);
+      setRows(data || []);
+    })();
+  },[userId]);
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Button asChild variant="outline" size="sm">
+          <a href={`${base}/rest/v1/v_ar_aging?company_id=eq.${userId}&select=*`} target="_blank" rel="noreferrer">CSV/JSON</a>
+        </Button>
+      </div>
+      <AgingTable rows={rows} />
+    </div>
+  );
+}
+
+function APAging({ userId }: { userId: string }) {
+  const [rows, setRows] = useState<any[]>([]);
+  const base = `${import.meta.env.VITE_SUPABASE_URL}`;
+  useEffect(()=>{
+    (async()=>{
+      const { data } = await supabase.from('v_ap_aging').select('*').eq('company_id', userId);
+      setRows(data || []);
+    })();
+  },[userId]);
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Button asChild variant="outline" size="sm">
+          <a href={`${base}/rest/v1/v_ap_aging?company_id=eq.${userId}&select=*`} target="_blank" rel="noreferrer">CSV/JSON</a>
+        </Button>
+      </div>
+      <AgingTable rows={rows} />
+    </div>
   );
 }

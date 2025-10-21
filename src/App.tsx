@@ -16,6 +16,9 @@ import Settings from "./pages/Settings";
 import OwnerTools from "./pages/OwnerTools";
 import ReportsTabs from "./pages/ReportsTabs";
 import Invoices from "./pages/Invoices";
+import Bills from "./pages/Bills";
+import Reconciliation from "./pages/Reconciliation";
+import Forecast from "./pages/Forecast";
 import NotFound from "./pages/NotFound";
 import ModuleTracker from "./pages/admin/debug/modules";
 
@@ -36,6 +39,9 @@ const App = () => (
         <Route path="/owner-tools" element={<OwnerTools />} />
         <Route path="/reports" element={<ReportsTabs />} />
         <Route path="/invoices" element={<Invoices />} />
+        <Route path="/bills" element={<Bills />} />
+        <Route path="/reconciliation" element={<Reconciliation />} />
+        <Route path="/forecast" element={<Forecast />} />
         <Route path="/chat" element={<Chat />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/admin/debug/modules" element={<ModuleTracker />} />

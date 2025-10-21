@@ -101,6 +101,13 @@ const Dashboard = () => {
     return limits[tier as keyof typeof limits];
   };
 
+  // Role-based simple partitioning
+  const [roles, setRoles] = useState<string[]>([]);
+  useEffect(()=>{ (async()=>{ const { data } = await supabase.from('user_roles').select('role'); setRoles((data||[]).map((r:any)=>r.role)); })(); },[]);
+
+  const isOwner = roles.includes('owner') || roles.includes('admin');
+  const isAccountant = roles.includes('accountant');
+
   return (
     <DashboardLayout user={user}>
       <div className="space-y-6">
@@ -184,6 +191,7 @@ const Dashboard = () => {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 md:gap-3">
+              {(isOwner || isAccountant) && (
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-primary/10 hover:text-primary hover:border-primary"
@@ -192,6 +200,7 @@ const Dashboard = () => {
                 <Upload className="mr-2 h-4 w-4" />
                 Upload Invoice
               </Button>
+              )}
               {isMobile && (
                 <>
                   <Button
@@ -228,6 +237,7 @@ const Dashboard = () => {
                 <GitCompareArrows className="mr-2 h-4 w-4" />
                 Reconciliation
               </Button>
+              {(isOwner || isAccountant) && (
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-accent/10 hover:text-accent hover:border-accent"
@@ -236,6 +246,8 @@ const Dashboard = () => {
                 <BarChart3 className="mr-2 h-4 w-4" />
                 Analyze
               </Button>
+              )}
+              {(isOwner || isAccountant) && (
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-primary/10 hover:text-primary hover:border-primary"
@@ -244,6 +256,7 @@ const Dashboard = () => {
                 <DollarSign className="mr-2 h-4 w-4" />
                 Add Budget
               </Button>
+              )}
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-accent/10 hover:text-accent hover:border-accent"
