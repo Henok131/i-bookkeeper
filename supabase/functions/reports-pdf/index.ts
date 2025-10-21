@@ -6,15 +6,34 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Minimal PDF using PDFKit-like API isn't available by default in Deno.
-// We'll output a very simple PDF (raw) as a placeholder for MVP.
-// In production, swap to a robust renderer or call a microservice.
+// NOTE: placeholder text-based PDF output (application/pdf) for MVP.
+// For production, integrate a real PDF renderer or microservice.
 
-function simplePdf(title: string, company: string, period: string, rows: Array<Record<string, any>>): Uint8Array {
-  const content = `${title}\nCompany: ${company}\nPeriod: ${period}\nGenerated: ${new Date().toISOString()}\n\n` +
-    rows.map((r) => Object.values(r).join("\t")).join("\n");
-  // Return as a fake PDF (really text) for MVP to unblock flow
-  return new TextEncoder().encode(content);
+function pad(str: string, width: number): string {
+  const s = String(str ?? "");
+  return s.length >= width ? s.slice(0, width) : s + " ".repeat(width - s.length);
+}
+
+function formatTable(headers: string[], rows: any[], widths: number[]): string {
+  const line = headers.map((h, i) => pad(h, widths[i])).join("  ");
+  const sep = widths.map((w) => "-".repeat(w)).join("  ");
+  const body = rows.map((r) => headers.map((h, i) => pad(r[h] ?? "", widths[i])).join("  ")).join("\n");
+  return `${line}\n${sep}\n${body}`;
+}
+
+function simplePdf(title: string, company: string, period: string, rows: Array<Record<string, any>>, options?: { type?: string }): Uint8Array {
+  let table = rows.map((r) => Object.values(r).join("\t")).join("\n");
+  if (options?.type === 'ar-aging') {
+    const headers = ["invoice_id", "contact_id", "due_date", "total", "paid", "balance", "bucket"];
+    const widths = [36, 36, 12, 10, 10, 10, 8];
+    table = formatTable(headers, rows, widths);
+  } else if (options?.type === 'ap-aging') {
+    const headers = ["bill_id", "contact_id", "due_date", "total", "paid", "balance", "bucket"];
+    const widths = [36, 36, 12, 10, 10, 10, 8];
+    table = formatTable(headers, rows, widths);
+  }
+  const header = `${title}\nCompany: ${company}\nPeriod: ${period}\nGenerated: ${new Date().toISOString()}\n\n`;
+  return new TextEncoder().encode(header + table + "\n");
 }
 
 serve(async (req) => {
@@ -71,9 +90,9 @@ serve(async (req) => {
     }
 
     // Company name from profile
-    const { data: profile } = await supabase.from('profiles').select('company_name').eq('id', company_id).single();
+      const { data: profile } = await supabase.from('profiles').select('company_name').eq('id', company_id).single();
 
-    const pdf = simplePdf(title, profile?.company_name || 'Company', period, rows);
+    const pdf = simplePdf(title, profile?.company_name || 'Company', period, rows, { type: report || undefined });
     return new Response(pdf, { headers: { ...corsHeaders, 'Content-Type': 'application/pdf' } });
   } catch (error) {
     console.error('[reports-pdf] Error', error);
