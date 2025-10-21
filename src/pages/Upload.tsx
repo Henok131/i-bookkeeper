@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { extractFile, insertTransactionsFromParsedText, canUploadToday, recordReceiptUpload, insertTransactionFromReceipt } from "@/lib/api";
+import { supabase } from "@/integrations/supabase/client";
 import { canUploadReceipts } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -32,6 +33,9 @@ export default function Upload() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [parsedRows, setParsedRows] = useState<any[]>([]);
+  const [manualMode, setManualMode] = useState(false);
+  const [manual, setManual] = useState({ date: new Date().toISOString().slice(0,10), vendor: '', amount: '', categoryId: '', notes: '', currency: 'USD' });
+  const [accounts, setAccounts] = useState<any[]>([]);
 
   const navigate = useNavigate();
 
@@ -100,24 +104,109 @@ export default function Upload() {
     }
   };
 
+  useEffect(()=>{
+    (async()=>{
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id;
+      if (!userId) return;
+      const { data } = await supabase.from('accounts').select('id, code, name').eq('company_id', userId).order('code');
+      setAccounts(data || []);
+    })();
+  },[]);
+
+  const submitManual = async () => {
+    try {
+      if (!manual.date || !manual.vendor || !manual.amount || !manual.categoryId) {
+        setError('Please fill all required fields');
+        return;
+      }
+      setBusy(true); setError(null);
+      // Record a receipt entry as source manual
+      const fakeFile: File = new File([new Blob()], `${manual.vendor}.txt`);
+      const receiptInsert = await recordReceiptUpload(fakeFile);
+      if (!receiptInsert.ok) throw new Error(receiptInsert.error || 'Failed to record receipt');
+
+      // Categorize via classifier if needed (we pass category via account mapping by code later)
+      const amountNum = parseFloat(manual.amount)||0;
+      await insertTransactionFromReceipt({
+        date: manual.date,
+        description: manual.vendor,
+        amount: amountNum,
+        receiptId: receiptInsert.receiptId,
+        source: 'manual',
+      });
+
+      setManualMode(false);
+      setManual({ date: new Date().toISOString().slice(0,10), vendor: '', amount: '', categoryId: '', notes: '', currency: 'USD' });
+    } catch (e:any) {
+      setError(e.message || 'Manual entry failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="p-6 text-white">
       <h1 className="text-2xl font-bold mb-4">Upload AI Receipt</h1>
 
+      <div className="mb-4 flex items-center gap-3">
+        <button onClick={()=>setManualMode(m=>!m)} className="px-3 py-1 border rounded text-sm">
+          {manualMode ? 'Back to Scan' : 'Scan failed? Enter manually'}
+        </button>
+      </div>
+
+      {!manualMode && (
       <input
         type="file"
         accept=".pdf,.csv,.docx,.png,.jpg,.jpeg,.webp"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         className="text-sm text-white mb-4"
-      />
+      />)}
 
-      <button
+      {!manualMode && (<button
         onClick={handleProcess}
         disabled={busy}
         className="mt-2 px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700"
       >
         {busy ? "Processing..." : "Upload and Process"}
-      </button>
+      </button>)}
+
+      {manualMode && (
+        <div className="space-y-3 border rounded p-3 bg-black/20">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="text-xs opacity-70">Date</label>
+              <input type="date" className="w-full bg-transparent border rounded px-2 py-1" value={manual.date} onChange={(e)=>setManual({...manual, date: e.target.value})} />
+            </div>
+            <div>
+              <label className="text-xs opacity-70">Vendor</label>
+              <input className="w-full bg-transparent border rounded px-2 py-1" value={manual.vendor} onChange={(e)=>setManual({...manual, vendor: e.target.value})} />
+            </div>
+            <div>
+              <label className="text-xs opacity-70">Amount</label>
+              <input className="w-full bg-transparent border rounded px-2 py-1" value={manual.amount} onChange={(e)=>setManual({...manual, amount: e.target.value})} />
+            </div>
+            <div>
+              <label className="text-xs opacity-70">Category</label>
+              <select className="w-full bg-transparent border rounded px-2 py-1" value={manual.categoryId} onChange={(e)=>setManual({...manual, categoryId: e.target.value})}>
+                <option value="">Select</option>
+                {accounts.map((a:any)=>(<option key={a.id} value={a.id}>{a.code} – {a.name}</option>))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs opacity-70">Currency</label>
+              <input className="w-full bg-transparent border rounded px-2 py-1" value={manual.currency} onChange={(e)=>setManual({...manual, currency: e.target.value})} />
+            </div>
+            <div className="md:col-span-3">
+              <label className="text-xs opacity-70">Notes</label>
+              <input className="w-full bg-transparent border rounded px-2 py-1" value={manual.notes} onChange={(e)=>setManual({...manual, notes: e.target.value})} />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button onClick={submitManual} disabled={busy} className="px-3 py-2 border rounded bg-primary">Save Manual Entry</button>
+          </div>
+        </div>
+      )}
 
       {error && <p className="text-red-400 mt-3">{error}</p>}
 

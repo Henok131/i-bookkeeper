@@ -63,6 +63,7 @@ export async function insertTransactionFromReceipt(params: {
   category?: string;
   confidence?: number;
   receiptId?: string;
+  source?: string;
 }) {
   const user = await supabase.auth.getUser();
   const user_id = user.data.user?.id;
@@ -86,6 +87,7 @@ export async function insertTransactionFromReceipt(params: {
     confidence,
     needs_review,
     receipt_id: params.receiptId ?? null,
+    source: params.source ?? 'manual',
   };
 
   const { error } = await supabase.from('transactions').insert(row);
