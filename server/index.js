@@ -5,6 +5,7 @@ import multer from "multer";
 import fs from "fs/promises";
 import path from "path";
 import Stripe from "stripe";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import { z } from "zod";
 
@@ -30,6 +31,37 @@ const fail = (message) => ({ ok: false, error: message });
 app.get("/healthz", (_req, res) => res.json(ok({ status: "up" })));
 // ===== Stripe Setup =====
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", { apiVersion: "2024-06-20" });
+const supabaseAdmin = createSupabaseClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+
+const PRICE_MAP = {
+  starter: process.env.STRIPE_PRICE_STARTER || "",
+  pro: process.env.STRIPE_PRICE_PRO || "",
+  enterprise: process.env.STRIPE_PRICE_ENTERPRISE || "",
+};
+
+async function ensureStripeCustomer(userId) {
+  const { data: prof } = await supabaseAdmin
+    .from("profiles")
+    .select("id, email, stripe_customer_id")
+    .eq("id", userId)
+    .single();
+  if (!prof) throw new Error("Profile not found");
+  if (prof.stripe_customer_id) return prof.stripe_customer_id;
+  const customer = await stripe.customers.create({ email: prof.email, metadata: { userId } });
+  await supabaseAdmin
+    .from("profiles")
+    .update({ stripe_customer_id: customer.id })
+    .eq("id", userId);
+  return customer.id;
+}
+
+function mapPriceToTier(priceId) {
+  const entries = Object.entries(PRICE_MAP);
+  for (const [tier, pid] of entries) {
+    if (pid && pid === priceId) return tier;
+  }
+  return null;
+}
 
 // Use raw body for webhook signature verification
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async (req, res) => {
@@ -46,19 +78,69 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async
   try {
     // Optional: persist event for audit (requires a table); logging for now
     console.log("[stripe] event:", event.type);
+    // Store event to stripe_events (optional)
+    try {
+      const customerId = event.data?.object?.customer || null;
+      let userId = null;
+      if (customerId) {
+        const { data: p } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+        userId = p?.id || null;
+      }
+      await supabaseAdmin.from('stripe_events').insert({ id: event.id, event_type: event.type, user_id: userId, customer_id: customerId, raw_event: event });
+    } catch (e) { console.warn('[stripe] event store failed', e.message); }
 
     switch (event.type) {
       case "customer.subscription.created":
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
-        const sub = event.data.object;
-        // Map subscription to our user via metadata or customer lookup
-        // TODO: look up supabase profile by stripe_customer_id and update subscription_tier, expires_at, etc.
+        const sub = event.data.object; // Subscription
+        const customerId = sub.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).single();
+        if (prof?.id) {
+          const item = sub.items?.data?.[0];
+          const priceId = item?.price?.id || null;
+          const tier = mapPriceToTier(priceId) || null;
+          const endsAt = sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null;
+          await supabaseAdmin.from('profiles').update({
+            subscription_tier: tier || supabaseAdmin.rpc,
+            subscription_status: sub.status,
+            subscription_ends_at: endsAt,
+          }).eq('id', prof.id);
+        }
         break;
       }
       case "checkout.session.completed": {
-        const session = event.data.object;
-        // Grant access / tag plan tier based on session metadata/price
+        const session = event.data.object; // Checkout Session
+        const customerId = session.customer;
+        if (customerId) {
+          const { data: prof } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+          if (prof?.id) {
+            // Retrieve subscription to map tier
+            let subscription = null;
+            if (session.subscription) {
+              subscription = await stripe.subscriptions.retrieve(session.subscription);
+            }
+            const priceId = subscription?.items?.data?.[0]?.price?.id || null;
+            const tier = mapPriceToTier(priceId) || null;
+            const endsAt = subscription?.current_period_end ? new Date(subscription.current_period_end * 1000).toISOString() : null;
+            await supabaseAdmin.from('profiles').update({
+              stripe_customer_id: customerId,
+              subscription_tier: tier || 'starter',
+              subscription_status: subscription?.status || 'active',
+              subscription_ends_at: endsAt,
+            }).eq('id', prof.id);
+          }
+        }
+        break;
+      }
+      case "invoice.payment_failed":
+      case "invoice.payment_succeeded": {
+        const invoice = event.data.object;
+        const customerId = invoice.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+        if (prof?.id) {
+          await supabaseAdmin.from('profiles').update({ subscription_status: invoice.status || null }).eq('id', prof.id);
+        }
         break;
       }
       // Handle rest of the declared events implicitly via logging
@@ -78,21 +160,20 @@ app.use(express.json());
 
 // Create Checkout Session
 app.post("/api/stripe/create-checkout-session", async (req, res) => {
-  const schema = z.object({
-    priceId: z.string(),
-    userId: z.string(),
-    successUrl: z.string().url(),
-    cancelUrl: z.string().url(),
-  });
+  const schema = z.object({ plan: z.enum(["starter","pro","enterprise"]), userId: z.string(), successUrl: z.string().url(), cancelUrl: z.string().url() });
   const parse = schema.safeParse(req.body);
   if (!parse.success) return res.status(400).json(fail("Invalid payload"));
   try {
+    const customerId = await ensureStripeCustomer(parse.data.userId);
+    const priceId = PRICE_MAP[parse.data.plan];
+    if (!priceId) return res.status(500).json(fail("Price not configured"));
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
-      line_items: [{ price: parse.data.priceId, quantity: 1 }],
+      customer: customerId,
+      line_items: [{ price: priceId, quantity: 1 }],
       success_url: parse.data.successUrl,
       cancel_url: parse.data.cancelUrl,
-      metadata: { userId: parse.data.userId },
+      metadata: { userId: parse.data.userId, plan: parse.data.plan },
       // customer lookup can be added here using Supabase stored stripe_customer_id
     });
     res.json(ok({ id: session.id, url: session.url }));
@@ -104,12 +185,13 @@ app.post("/api/stripe/create-checkout-session", async (req, res) => {
 
 // Billing Portal
 app.post("/api/stripe/create-portal-session", async (req, res) => {
-  const schema = z.object({ customerId: z.string(), returnUrl: z.string().url() });
+  const schema = z.object({ userId: z.string(), returnUrl: z.string().url() });
   const parse = schema.safeParse(req.body);
   if (!parse.success) return res.status(400).json(fail("Invalid payload"));
   try {
+    const customerId = await ensureStripeCustomer(parse.data.userId);
     const session = await stripe.billingPortal.sessions.create({
-      customer: parse.data.customerId,
+      customer: customerId,
       return_url: parse.data.returnUrl,
     });
     res.json(ok({ url: session.url }));
