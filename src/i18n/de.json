@@ -1,0 +1,27 @@
+{
+  "dashboard": {
+    "title": "Willkommen zurück!",
+    "plan": "Ihr Plan",
+    "uploads_used": "Uploads genutzt",
+    "subscribe": "Abonnieren",
+    "manage_billing": "Abrechnung verwalten",
+    "upgrade_plan": "Plan upgraden",
+    "alerts": "Benachrichtigungen",
+    "overdue_invoices": "Überfällige Rechnungen",
+    "bills_due": "Fällige Rechnungen",
+    "anomalies": "Anomalien",
+    "promo": "⏳ Angebot: Jetzt auf Pro upgraden und 1 Monat gratis! 🎁",
+    "ending_soon": "Ihr Abonnement endet bald – upgraden oder Abrechnung verwalten, um fortzufahren.",
+    "test_mode": "TESTMODUS"
+  },
+  "auth": {
+    "login": "Anmelden",
+    "logout": "Abmelden",
+    "magic_link": "Login per Magic Link"
+  },
+  "common": {
+    "language": "Sprache",
+    "english": "Englisch",
+    "german": "Deutsch"
+  }
+}

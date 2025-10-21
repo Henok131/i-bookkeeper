@@ -1,0 +1,27 @@
+{
+  "dashboard": {
+    "title": "Welcome back!",
+    "plan": "Your Plan",
+    "uploads_used": "Uploads used",
+    "subscribe": "Subscribe",
+    "manage_billing": "Manage Billing",
+    "upgrade_plan": "Upgrade Plan",
+    "alerts": "Alerts",
+    "overdue_invoices": "Overdue Invoices",
+    "bills_due": "Bills Due",
+    "anomalies": "Anomalies",
+    "promo": "⏳ Limited-Time Offer: Upgrade to Pro and get 1 month free! 🎁",
+    "ending_soon": "Your subscription ends soon – upgrade or manage billing to continue access.",
+    "test_mode": "TEST MODE"
+  },
+  "auth": {
+    "login": "Login",
+    "logout": "Logout",
+    "magic_link": "Login via Magic Link"
+  },
+  "common": {
+    "language": "Language",
+    "english": "English",
+    "german": "German"
+  }
+}
