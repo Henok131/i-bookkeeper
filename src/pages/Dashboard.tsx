@@ -42,6 +42,7 @@ const Dashboard = () => {
     monthlyUploads: 0,
   });
   const [planInfo, setPlanInfo] = useState<{ plan: string; uploads_used: number; uploads_limit: number } | null>(null);
+  const [testMode, setTestMode] = useState<boolean>(false);
   const [alerts, setAlerts] = useState<{ overdueInvoices: number; overdueBills: number; anomalies: number }>()
 
   useEffect(() => {
@@ -66,6 +67,36 @@ const Dashboard = () => {
 
     return () => subscription.unsubscribe();
   }, [navigate]);
+  useEffect(() => {
+    setTestMode(String(import.meta.env.VITE_STRIPE_TEST_MODE || "").toLowerCase() === "true");
+  }, []);
+
+  const statusBadge = () => {
+    const status = (profile?.subscription_status || '').toLowerCase();
+    const base = "px-2 py-1 rounded text-xs font-medium";
+    const color = status === 'active' ? 'bg-green-500/20 text-green-500' : status === 'trialing' ? 'bg-blue-500/20 text-blue-500' : 'bg-red-500/20 text-red-500';
+    const label = status ? status : 'free';
+    return <span className={`${base} ${color}`}>{label}</span>;
+  };
+
+  const renewalLine = () => {
+    const ends = profile?.subscription_ends_at ? new Date(profile.subscription_ends_at) : null;
+    if (!ends) return null;
+    const daysLeft = Math.ceil((ends.getTime() - Date.now()) / (1000*60*60*24));
+    const fmt = ends.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const status = (profile?.subscription_status || '').toLowerCase();
+    if (status === 'trialing') return <div className="text-xs opacity-80">Trial ends on {fmt}</div>;
+    if (status === 'active') return <div className="text-xs opacity-80">Renews on {fmt}</div>;
+    return <div className="text-xs opacity-80">Ends on {fmt}</div>;
+  };
+
+  const showEndingSoon = () => {
+    const ends = profile?.subscription_ends_at ? new Date(profile.subscription_ends_at) : null;
+    if (!ends) return false;
+    const daysLeft = Math.ceil((ends.getTime() - Date.now()) / (1000*60*60*24));
+    const status = (profile?.subscription_status || '').toLowerCase();
+    return (status === 'trialing' && daysLeft <= 3) || (status === 'active' && daysLeft <= 3);
+  };
 
   const loadProfile = async (userId: string) => {
     const { data, error } = await supabase
@@ -141,7 +172,7 @@ const Dashboard = () => {
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-primary" />
-              Your Plan: {(planInfo?.plan || profile?.subscription_tier || 'free')?.toUpperCase()} · {planInfo ? (planInfo.uploads_limit - planInfo.uploads_used) : (getUploadLimit() - stats.monthlyUploads)} uploads left
+              Your Plan: {(planInfo?.plan || profile?.subscription_tier || 'free')?.toUpperCase()} · {statusBadge()} · {planInfo ? (planInfo.uploads_limit - planInfo.uploads_used) : (getUploadLimit() - stats.monthlyUploads)} uploads left
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -161,9 +192,31 @@ const Dashboard = () => {
               <div>
                 <Button variant="outline" className="mt-2">Upgrade Plan</Button>
               </div>
+              {renewalLine()}
+              {testMode && (
+                <div className="mt-2 inline-block px-2 py-1 bg-yellow-500/20 text-yellow-600 rounded text-xs">TEST MODE</div>
+              )}
             </div>
           </CardContent>
         </Card>
+
+        {showEndingSoon() && (
+          <Card className="border-amber-500/40 bg-amber-500/10">
+            <CardContent className="pt-4">
+              <div className="text-sm">🚨 Your {profile?.subscription_status === 'trialing' ? 'free trial' : 'subscription'} ends soon – upgrade or manage billing to continue access.</div>
+              <div className="mt-2">
+                <Button
+                  variant="outline"
+                  onClick={async ()=>{
+                    if (!user?.id) return;
+                    const res = await fetch('/api/stripe/create-portal-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ userId: user.id, returnUrl: window.location.origin + '/dashboard' })});
+                    const json = await res.json(); if (json?.url) window.location.href = json.url;
+                  }}
+                >Manage Billing</Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         <Card className="stat-card hover-glow animate-fade-up">
           <CardHeader>
