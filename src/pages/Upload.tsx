@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { extractFile, insertTransactionsFromParsedText } from "@/lib/api";
+import { extractFile, insertTransactionsFromParsedText, canUploadToday, recordReceiptUpload, insertTransactionFromReceipt } from "@/lib/api";
+import { canUploadReceipts } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 // 🧠 1. Parse lines like: 01.04.2025 Lidl -8,90 €
@@ -46,14 +47,45 @@ export default function Upload() {
     setParsedRows([]);
 
     try {
-      // ✅ Correct: extract text field from response
-      const { text: extractedText } = await extractFile(file);
-      if (!extractedText) throw new Error("❌ Extraction failed or returned empty text");
+      // RBAC: ensure role permitted to upload
+      const allowedRole = await canUploadReceipts();
+      if (!allowedRole) {
+        throw new Error("You do not have permission to upload receipts");
+      }
 
-      const rows = parseBankText(extractedText);
+      // Usage limits: allow only 2 uploads/day for free tier
+      const allowed = await canUploadToday();
+      if (!allowed.allowed) {
+        throw new Error(allowed.reason || "Upload limit reached");
+      }
+
+      // ✅ Extract
+      const { text: extractedText, receipt } = await extractFile(file);
+      const rows = extractedText ? parseBankText(extractedText) : [];
       setParsedRows(rows);
 
-      const result = await insertTransactionsFromParsedText(rows);
+      // Record a receipt upload for tracking
+      const receiptInsert = await recordReceiptUpload(file);
+      if (!receiptInsert.ok) throw new Error(receiptInsert.error || "Failed to record receipt");
+
+      // If we have structured receipt, insert one transaction as well
+      if (receipt && receiptInsert.receiptId) {
+        const date = receipt.date || new Date().toISOString().slice(0,10);
+        const description = receipt.merchant || 'Receipt';
+        const amount = Number(receipt.total || 0);
+        if (amount > 0) {
+          await insertTransactionFromReceipt({
+            date,
+            description,
+            amount,
+            category: receipt.category,
+            confidence: receipt.confidence,
+            receiptId: receiptInsert.receiptId,
+          });
+        }
+      }
+
+      const result = await insertTransactionsFromParsedText(rows, { receiptId: receiptInsert.receiptId });
       if (!result.ok) {
         throw new Error(`❌ Failed to save to database: ${result.error}`);
       }

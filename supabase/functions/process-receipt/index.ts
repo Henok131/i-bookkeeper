@@ -149,47 +149,34 @@ serve(async (req) => {
 
     if (existing && existing.length > 0) flags.push("duplicate");
 
-    // ---- Step 5: Categorization ----
-    const catResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          {
-            role: "system",
-            content: `Categorize this expense. Return JSON:
-              {"category":"food_dining|transportation|utilities|rent_mortgage|office_supplies|equipment|services|travel|entertainment|healthcare|insurance|taxes|other",
-               "confidence":0.0-1.0,
-               "explanation":"string"}`,
-          },
-          {
-            role: "user",
-            content: `Vendor: ${merchant}, Amount: ${total}, Items: ${
-              ocrData?.items?.join(", ") || "none"
-            }`,
-          },
-        ],
-      }),
-    });
-
+    // ---- Step 5: Categorization via internal ml-classifier ----
     let category = "other";
     let confidence = 0.5;
-    let explanation = "No explanation provided.";
+    let explanation = "Auto-categorized by ml-classifier.";
 
-    if (catResponse.ok) {
-      const catJson = await catResponse.json();
-      try {
-        const catParsed = JSON.parse(catJson?.choices?.[0]?.message?.content ?? "{}");
-        category = catParsed.category ?? category;
-        confidence = catParsed.confidence ?? confidence;
-        explanation = catParsed.explanation ?? explanation;
-      } catch {
-        console.warn("[process-receipt] Invalid JSON from categorization model");
+    try {
+      const classifierUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ml-classifier`;
+      const clf = await fetch(classifierUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          description: `Vendor: ${merchant}`,
+          amount: Number(total) || 0,
+          text: (ocrData?.items || []).join(", ") || undefined,
+        }),
+      });
+      if (clf.ok) {
+        const c = await clf.json();
+        if (typeof c?.category === "string") category = c.category;
+        if (typeof c?.confidence === "number") confidence = c.confidence;
+      } else {
+        console.warn("[process-receipt] ml-classifier request failed", clf.status);
       }
+    } catch (e) {
+      console.warn("[process-receipt] ml-classifier error", e);
     }
 
     const needs_review = confidence < 0.7 || flags.includes("mismatch-total");

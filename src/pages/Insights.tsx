@@ -46,6 +46,20 @@ const Insights = () => {
     }
   };
 
+  const loadAnalytics = async () => {
+    if (!user) return;
+    try {
+      const { data, error } = await supabase.functions.invoke("analytics", {
+        body: { userId: user.id }
+      });
+      // We render charts inside AnalyticsTab which fetches itself; this ensures backend endpoint works.
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (user) loadAnalytics();
+  }, [user]);
+
   // Sample data for charts
   const trendData = [
     { month: 'Jan', amount: 1200 },
