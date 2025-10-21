@@ -2,7 +2,7 @@
   "dashboard": {
     "title": "Willkommen zurück!",
     "plan": "Ihr Plan",
-    "uploads_used": "Uploads genutzt",
+    "uploads_used": "Uploads übrig",
     "subscribe": "Abonnieren",
     "manage_billing": "Abrechnung verwalten",
     "upgrade_plan": "Plan upgraden",
@@ -17,11 +17,37 @@
   "auth": {
     "login": "Anmelden",
     "logout": "Abmelden",
-    "magic_link": "Login per Magic Link"
+    "magic_link": "Login per Magic Link",
+    "signup": "Registrieren",
+    "sign_in": "Anmelden",
+    "create_account": "Konto erstellen",
+    "continue_with": "Oder weiter mit",
+    "sign_in_google": "Mit Google anmelden",
+    "sign_up_google": "Mit Google registrieren"
   },
   "common": {
     "language": "Sprache",
     "english": "Englisch",
     "german": "Deutsch"
+  },
+  "upload": {
+    "title": "KI-Beleg hochladen",
+    "upload_and_process": "Hochladen und verarbeiten",
+    "processing": "Wird verarbeitet..."
+  },
+  "crm": {
+    "title": "CRM",
+    "location": "Ort",
+    "plan": "Plan",
+    "apply": "Anwenden",
+    "export_csv": "CSV exportieren",
+    "email": "E-Mail",
+    "company": "Firma",
+    "phone": "Telefon",
+    "signup_date": "Anmeldung",
+    "notes": "CRM-Notizen",
+    "edit": "Bearbeiten",
+    "save": "Speichern",
+    "cancel": "Abbrechen"
   }
 }
