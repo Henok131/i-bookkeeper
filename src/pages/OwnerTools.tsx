@@ -10,7 +10,8 @@ import {
   FraudDetectionTab, 
   CostControlTab, 
   AutomationTab,
-  GrowthTab 
+  GrowthTab,
+  AuditTab,
 } from "./OwnerToolsTabs";
 
 const OwnerTools = () => {
@@ -73,7 +74,12 @@ const OwnerTools = () => {
                   value: "growth",
                   label: "Growth & Planning",
                   content: <GrowthTab />
-                }
+                },
+                {
+                  value: "audit",
+                  label: "Audit Logs",
+                  content: <AuditTab />
+                },
               ]}
             />
           </CardContent>
