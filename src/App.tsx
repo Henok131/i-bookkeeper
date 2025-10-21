@@ -20,6 +20,8 @@ import Bills from "./pages/Bills";
 import Reconciliation from "./pages/Reconciliation";
 import Forecast from "./pages/Forecast";
 import Payments from "./pages/Payments";
+import BankTransactions from "./pages/BankTransactions";
+import Inbox from "./pages/Inbox";
 import NotFound from "./pages/NotFound";
 import ModuleTracker from "./pages/admin/debug/modules";
 
@@ -44,6 +46,8 @@ const App = () => (
         <Route path="/reconciliation" element={<Reconciliation />} />
         <Route path="/forecast" element={<Forecast />} />
         <Route path="/payments" element={<Payments />} />
+        <Route path="/bank-transactions" element={<BankTransactions />} />
+        <Route path="/inbox" element={<Inbox />} />
         <Route path="/chat" element={<Chat />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/admin/debug/modules" element={<ModuleTracker />} />

@@ -41,7 +41,7 @@ const Dashboard = () => {
     receiptsUploaded: 0,
     monthlyUploads: 0,
   });
-  const [alerts, setAlerts] = useState<{ overdueInvoices: number; overdueBills: number }>()
+  const [alerts, setAlerts] = useState<{ overdueInvoices: number; overdueBills: number; anomalies: number }>()
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -95,11 +95,12 @@ const Dashboard = () => {
       });
     }
     // Overdue counts for alerts
-    const [arAging, apAging] = await Promise.all([
+    const [arAging, apAging, anomalies] = await Promise.all([
       supabase.from('v_ar_aging').select('invoice_id').eq('company_id', userId).neq('bucket','current'),
       supabase.from('v_ap_aging').select('bill_id').eq('company_id', userId).neq('bucket','current'),
+      supabase.functions.invoke('anomaly-detection', { body: { userId } })
     ]);
-    setAlerts({ overdueInvoices: arAging.data?.length || 0, overdueBills: apAging.data?.length || 0 });
+    setAlerts({ overdueInvoices: arAging.data?.length || 0, overdueBills: apAging.data?.length || 0, anomalies: (anomalies.data?.flagged || []).length || 0 });
   };
 
   const getUploadLimit = () => {
@@ -296,6 +297,9 @@ const Dashboard = () => {
                 </div>
                 <div className="p-3 rounded-lg bg-amber-200/10 border border-amber-200/20">
                   Bills Due: <strong>{alerts.overdueBills}</strong>
+                </div>
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 col-span-2">
+                  ⚠️ Anomalies: <strong>{alerts.anomalies}</strong>
                 </div>
               </div>
             </CardContent>
