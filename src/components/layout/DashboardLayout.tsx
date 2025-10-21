@@ -303,15 +303,20 @@ const DashboardLayout = ({ children, user }: DashboardLayoutProps) => {
               <h2 className="font-bold text-primary">AI Bookkeeper</h2>
             </div>
             <div className="flex items-center gap-2">
-              <select
-                value={locale}
-                onChange={(e)=>setLocale(e.target.value as any)}
-                className="border rounded px-2 py-1 text-xs"
-                aria-label="Language"
-              >
-                <option value="en">🇬🇧 EN</option>
-                <option value="de">🇩🇪 DE</option>
-              </select>
+              {(() => {
+                const otherLang = locale === 'en' ? 'de' : 'en';
+                const otherLabel = otherLang === 'en' ? '🇬🇧 EN' : '🇩🇪 DE';
+                return (
+                  <select
+                    value={otherLang}
+                    onChange={(e)=>setLocale(e.target.value as any)}
+                    className="border rounded px-2 py-1 text-xs"
+                    aria-label="Language"
+                  >
+                    <option value={otherLang}>{otherLabel}</option>
+                  </select>
+                );
+              })()}
               <Button
                 variant="default"
                 size="sm"
