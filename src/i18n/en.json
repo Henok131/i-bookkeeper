@@ -51,6 +51,12 @@
     "cancel": "Cancel"
   }
   ,
+  "consent": {
+    "title": "Your Privacy",
+    "message": "By continuing, you agree to our Terms, Privacy Policy, and Cookie Consent.",
+    "accept": "Accept All",
+    "review": "Review Policies"
+  },
   "support": {
     "title": "Help & Support",
     "description": "Need help? Check our FAQ or contact us directly.",

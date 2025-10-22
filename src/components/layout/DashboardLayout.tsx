@@ -36,6 +36,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import FloatingChat from "@/components/FloatingChat";
+import ConsentGate from "@/components/ConsentGate";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Sheet,
@@ -352,6 +353,7 @@ const DashboardLayout = ({ children, user }: DashboardLayoutProps) => {
 
       {/* Main Content */}
       <main className="flex-1 overflow-auto w-full">
+        <ConsentGate />
         {/* Desktop Header with Upgrade Button */}
         {!isMobile && (
           <div className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-xl">

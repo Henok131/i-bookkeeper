@@ -25,6 +25,9 @@ import Inbox from "./pages/Inbox";
 import Admin from "./pages/Admin";
 import AdminSupportDetail from "./pages/admin/SupportDetail";
 import Support from "./pages/Support";
+import Terms from "./pages/Terms";
+import Privacy from "./pages/Privacy";
+import Consent from "./pages/Consent";
 import SupportTickets from "./pages/SupportTickets";
 import NotFound from "./pages/NotFound";
 import ModuleTracker from "./pages/admin/debug/modules";
@@ -55,6 +58,9 @@ const App = () => (
         <Route path="/admin" element={<Admin />} />
         <Route path="/admin/support/:id" element={<AdminSupportDetail />} />
         <Route path="/support" element={<Support />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/consent" element={<Consent />} />
         <Route path="/support/tickets" element={<SupportTickets />} />
         <Route path="/chat" element={<Chat />} />
         <Route path="/settings" element={<Settings />} />

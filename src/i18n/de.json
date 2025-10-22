@@ -51,6 +51,12 @@
     "cancel": "Abbrechen"
   }
   ,
+  "consent": {
+    "title": "Ihre Privatsphäre",
+    "message": "Wenn Sie fortfahren, stimmen Sie unseren Nutzungsbedingungen, der Datenschutzerklärung und der Cookie-Einwilligung zu.",
+    "accept": "Alle akzeptieren",
+    "review": "Richtlinien ansehen"
+  },
   "support": {
     "title": "Hilfe & Support",
     "description": "Brauchen Sie Hilfe? Schauen Sie in die FAQ oder kontaktieren Sie uns direkt.",
