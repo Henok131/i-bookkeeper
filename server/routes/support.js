@@ -1,6 +1,7 @@
 import express from 'express';
 import multer from 'multer';
-import { handleWithRetry } from '../../src/utils/process.ts';
+import { handleWithRetry, logger } from '../utils/process.js';
+import { z } from 'zod';
 
 export default function registerSupportRoutes({ app, supabaseAdmin, storageBucket = 'support-attachments' }) {
   const router = express.Router();
@@ -39,9 +40,28 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
   // Create ticket
   router.post('/tickets', requireUser, express.json(), async (req, res) => {
     try {
-      const { subject, project_id, message, priority = 'normal', language = 'en' } = req.body || {};
-      if (!subject || subject.length < 3) return res.status(400).json(fail('Invalid subject'));
-      if (!message || message.length < 5) return res.status(400).json(fail('Invalid message'));
+      const schema = z.object({
+        subject: z.string().min(3),
+        project_id: z.string().optional(),
+        message: z.string().min(5),
+        priority: z.enum(['low','normal','high','urgent']).optional().default('normal'),
+        language: z.enum(['en','de']).optional().default('en')
+      });
+      const parsed = schema.safeParse(req.body||{});
+      if (!parsed.success) return res.status(400).json(fail('Invalid payload'));
+      const { subject, project_id, message, priority, language } = parsed.data;
+
+      // Rate limit: max 5 tickets per last 24h
+      const since = new Date(Date.now() - 24*60*60*1000).toISOString();
+      const { count } = await supabaseAdmin
+        .from('support_tickets')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', req.user.id)
+        .gt('created_at', since);
+      if ((count || 0) >= 5) {
+        await logger.warn('ticket rate-limited', { reason: 'limit_exceeded' }, { userId: req.user.id, route: '/api/support/tickets' });
+        return res.status(429).json(fail('Too many requests'));
+      }
       const result = await handleWithRetry(async () => {
         const { data: profile } = await supabaseAdmin.from('profiles').select('id,email').eq('id', req.user.id).single();
         const { data: ins, error } = await supabaseAdmin
@@ -59,7 +79,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       }, { retries: 3, baseDelayMs: 1000 });
       if (!result.ok) return res.status(500).json(fail(result.error));
       return res.json(ok({ ticketId: result.data }));
-    } catch (e) { console.error('[support] create error', e); return res.status(500).json(fail('Server error')); }
+    } catch (e) { await logger.error('[support] create error', { error: String(e?.message||e) }, { userId: req.user?.id, route: '/api/support/tickets' }); return res.status(500).json(fail('Server error')); }
   });
 
   // Upload attachments
@@ -90,7 +110,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       }
       res.json(ok({ uploaded: files.length }));
     } catch (e) {
-      console.error('[support] upload error', e);
+      await logger.error('[support] upload error', { error: String(e?.message||e) }, { userId: req.user?.id, route: '/api/support/tickets/:ticketId/attachments' });
       res.status(500).json(fail('Upload failed'));
     }
   });
@@ -116,7 +136,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
         tickets.push({ ...tk, last_message: lastMsg });
       }
       res.json(ok({ tickets }));
-    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+    } catch (e) { await logger.error('[support] list error', { error: String(e?.message||e) }, { userId: req.user?.id, route: '/api/support/tickets' }); res.status(500).json(fail('Server error')); }
   });
 
   // Ticket detail with signed attachment URLs
@@ -133,7 +153,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
         links.push({ ...a, url: signed?.signedUrl });
       }
       res.json(ok({ ticket, messages: msgs||[], attachments: links }));
-    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+    } catch (e) { await logger.error('[support] detail error', { error: String(e?.message||e) }, { userId: req.user?.id, route: '/api/support/tickets/:ticketId' }); res.status(500).json(fail('Server error')); }
   });
 
   // User post reply to ticket
@@ -153,7 +173,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       }, { retries: 3, baseDelayMs: 1000 });
       if (!r.ok) return res.status(500).json(fail(r.error));
       res.json(ok({}));
-    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+    } catch (e) { await logger.error('[support] admin list error', { error: String(e?.message||e) }, { route: '/api/admin/support/tickets' }); res.status(500).json(fail('Server error')); }
   });
 
   // Admin routes
@@ -166,7 +186,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       if (!admin) return res.status(403).json(fail('Forbidden'));
       const { data: rows } = await supabaseAdmin.from('support_tickets').select('id,subject,email,status,priority,assigned_to,created_at');
       res.json(ok({ tickets: rows || [] }));
-    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+    } catch (e) { await logger.error('[support] admin detail error', { error: String(e?.message||e) }, { route: '/api/admin/support/tickets/:id' }); res.status(500).json(fail('Server error')); }
   });
 
   router.get('/admin/tickets/:id', async (req, res) => {
@@ -186,7 +206,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
         links.push({ ...a, url: signed?.signedUrl });
       }
       res.json(ok({ ticket, messages: msgs||[], attachments: links }));
-    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+    } catch (e) { await logger.error('[support] admin reply error', { error: String(e?.message||e) }, { route: '/api/admin/support/tickets/:id/messages' }); res.status(500).json(fail('Server error')); }
   });
 
   router.post('/admin/tickets/:id/messages', express.json(), async (req, res) => {
@@ -205,7 +225,7 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
         if (ticket?.email) await supabaseAdmin.from('email_queue').insert({ email: ticket.email, subject: `Update on ticket #${id}`, body });
       }
       res.json(ok({ ok: true }));
-    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+    } catch (e) { await logger.error('[support] admin patch error', { error: String(e?.message||e) }, { route: '/api/admin/support/tickets/:id' }); res.status(500).json(fail('Server error')); }
   });
 
   router.patch('/admin/tickets/:id', express.json(), async (req, res) => {

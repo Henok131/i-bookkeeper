@@ -8,7 +8,7 @@ import Stripe from "stripe";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import { z } from "zod";
-import { configureLogger } from "../src/utils/process.ts";
+import { configureLogger } from "./utils/process.js";
 import fetch from "node-fetch";
 import registerSupportRoutes from "./routes/support.js";
 
@@ -105,7 +105,7 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async
           const tier = mapPriceToTier(priceId) || null;
           const endsAt = sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null;
           await supabaseAdmin.from('profiles').update({
-            subscription_tier: tier || supabaseAdmin.rpc,
+            subscription_tier: tier,
             subscription_status: sub.status,
             subscription_ends_at: endsAt,
           }).eq('id', prof.id);

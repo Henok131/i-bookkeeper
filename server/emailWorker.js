@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
 import fetch from 'node-fetch';
-import { handleWithRetry, logger } from '../src/utils/process.ts';
+import { handleWithRetry, logger } from './utils/process.js';
 
 dotenv.config();
 
