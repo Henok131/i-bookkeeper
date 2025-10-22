@@ -125,6 +125,9 @@
     "export_csv": "CSV exportieren",
     "no_tickets_found": "Keine Tickets gefunden",
     "new_tickets": "Neu",
-    "view_ticket": "Ticket ansehen"
+    "view_ticket": "Ticket ansehen",
+    "view_my_tickets": "Meine Tickets ansehen",
+    "my_tickets_desc": "Sehen und beantworten Sie Ihre Support-Anfragen.",
+    "my_tickets": "Meine Tickets"
   }
 }

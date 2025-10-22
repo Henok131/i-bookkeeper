@@ -125,6 +125,9 @@
     "export_csv": "Export CSV",
     "no_tickets_found": "No tickets found",
     "new_tickets": "New",
-    "view_ticket": "View Ticket"
+    "view_ticket": "View Ticket",
+    "view_my_tickets": "View My Tickets",
+    "my_tickets_desc": "See and reply to your support requests.",
+    "my_tickets": "My Tickets"
   }
 }
