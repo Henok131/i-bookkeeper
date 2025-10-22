@@ -10,18 +10,22 @@ type RetryOptions = {
 
 export type ProcessResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
+type LogPayload = { level: 'info' | 'error'; message: string; context?: any; userId?: string | null; route?: string | null; timestamp?: string };
+
+let serverInsert: null | ((payload: LogPayload) => Promise<void>) = null;
+
+export function configureLogger(options: { insert: (payload: LogPayload) => Promise<void> }) {
+  serverInsert = options.insert;
+}
+
 export const logger = {
-  error: (message: string, meta?: Record<string, any>) => {
-    try {
-      // eslint-disable-next-line no-console
-      console.error(`[error] ${message}`, meta || {});
-    } catch {}
+  error: async (message: string, meta?: Record<string, any>, ctx?: { userId?: string | null; route?: string | null }) => {
+    try { console.error(`[error] ${message}`, meta || {}); } catch {}
+    try { if (serverInsert) await serverInsert({ level: 'error', message, context: meta || null, userId: ctx?.userId ?? null, route: ctx?.route ?? null, timestamp: new Date().toISOString() }); } catch {}
   },
-  info: (message: string, meta?: Record<string, any>) => {
-    try {
-      // eslint-disable-next-line no-console
-      console.log(`[info] ${message}`, meta || {});
-    } catch {}
+  info: async (message: string, meta?: Record<string, any>, ctx?: { userId?: string | null; route?: string | null }) => {
+    try { console.log(`[info] ${message}`, meta || {}); } catch {}
+    try { if (serverInsert) await serverInsert({ level: 'info', message, context: meta || null, userId: ctx?.userId ?? null, route: ctx?.route ?? null, timestamp: new Date().toISOString() }); } catch {}
   },
 };
 

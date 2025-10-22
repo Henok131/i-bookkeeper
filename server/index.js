@@ -8,6 +8,7 @@ import Stripe from "stripe";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import { z } from "zod";
+import { configureLogger } from "../src/utils/process.ts";
 import registerSupportRoutes from "./routes/support.js";
 
 // FIXED pdf-parse import for ESM
@@ -295,3 +296,14 @@ app.post("/extract", upload.single("file"), async (req, res) => {
 
 const PORT = process.env.PORT || 8000;
 app.listen(PORT, () => console.log(`Extractor running on http://localhost:${PORT}`));
+
+// Configure server-side logger sink -> app_logs
+configureLogger({
+  insert: async ({ level, message, context, userId, route, timestamp }) => {
+    try {
+      await supabaseAdmin.from('app_logs').insert({ level, message, context, user_id: userId || null, route: route || null, timestamp });
+    } catch (e) {
+      console.warn('[logger] failed to insert app_logs', e?.message || e);
+    }
+  }
+});
