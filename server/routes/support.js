@@ -1,0 +1,185 @@
+import express from 'express';
+import multer from 'multer';
+
+export default function registerSupportRoutes({ app, supabaseAdmin, storageBucket = 'support-attachments' }) {
+  const router = express.Router();
+  const upload = multer({ dest: 'uploads/' });
+
+  function ok(data) { return { ok: true, ...data }; }
+  function fail(message) { return { ok: false, error: message }; }
+
+  function getBearer(req) {
+    const auth = req.headers.authorization || '';
+    const token = auth.replace('Bearer ', '');
+    return token || null;
+  }
+
+  async function requireUser(req, res, next) {
+    try {
+      const token = getBearer(req);
+      if (!token) return res.status(401).json(fail('Unauthorized'));
+      const { data, error } = await supabaseAdmin.auth.getUser(token);
+      if (error || !data?.user) return res.status(401).json(fail('Unauthorized'));
+      req.user = data.user;
+      next();
+    } catch (e) {
+      return res.status(401).json(fail('Unauthorized'));
+    }
+  }
+
+  async function isAdmin(user) {
+    if (!user) return false;
+    if ((user.email || '').toLowerCase() === 'henokasenay100@gmail.com') return true;
+    const { data } = await supabaseAdmin.from('user_roles').select('role').eq('user_id', user.id);
+    const roles = (data || []).map(r => r.role);
+    return roles.includes('admin') || roles.includes('owner');
+  }
+
+  // Create ticket
+  router.post('/tickets', requireUser, express.json(), async (req, res) => {
+    try {
+      const { subject, project_id, message, priority = 'normal', language = 'en' } = req.body || {};
+      if (!subject || subject.length < 3) return res.status(400).json(fail('Invalid subject'));
+      if (!message || message.length < 5) return res.status(400).json(fail('Invalid message'));
+      const { data: profile } = await supabaseAdmin.from('profiles').select('id,email').eq('id', req.user.id).single();
+      const { data: ins, error } = await supabaseAdmin
+        .from('support_tickets')
+        .insert({ company_id: req.user.id, user_id: req.user.id, email: profile?.email || req.user.email, subject, message, project_id: project_id || null, priority, language, source: 'web' })
+        .select('id')
+        .single();
+      if (error) throw error;
+
+      // Queue emails
+      await supabaseAdmin.from('email_queue').insert([
+        { user_id: req.user.id, email: profile?.email || req.user.email, subject: `We received your request — Ticket #${ins.id}`, body: 'Thanks for reaching out. Our team will get back to you shortly.' },
+        { user_id: req.user.id, email: 'support@asenaytech.com', subject: `New Support Ticket #${ins.id}`, body: `${subject}\n\n${message}` },
+      ]);
+
+      return res.json(ok({ ticketId: ins.id }));
+    } catch (e) {
+      console.error('[support] create error', e);
+      return res.status(500).json(fail('Server error'));
+    }
+  });
+
+  // Upload attachments
+  router.post('/tickets/:ticketId/attachments', requireUser, upload.array('files', 5), async (req, res) => {
+    try {
+      const ticketId = req.params.ticketId;
+      const files = req.files || [];
+      const allowed = ['image/png','image/jpeg','application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+      let total = 0;
+      for (const f of files) {
+        if (!allowed.includes(f.mimetype)) return res.status(400).json(fail('Invalid file type'));
+        total += f.size;
+      }
+      if (total > 5*1024*1024) return res.status(400).json(fail('Attachments exceed 5MB total'));
+
+      for (const f of files) {
+        const buf = await (await import('fs/promises')).readFile(f.path);
+        const storagePath = `${req.user.id}/tickets/${ticketId}/${Date.now()}-${f.originalname}`;
+        const { error: upErr } = await supabaseAdmin.storage.from(storageBucket).upload(storagePath, buf, { contentType: f.mimetype });
+        if (upErr) throw upErr;
+        await supabaseAdmin.from('support_attachments').insert({ ticket_id: ticketId, storage_path: storagePath, filename: f.originalname, content_type: f.mimetype, size: f.size, uploaded_by: req.user.id });
+        await (await import('fs/promises')).unlink(f.path);
+      }
+      res.json(ok({ uploaded: files.length }));
+    } catch (e) {
+      console.error('[support] upload error', e);
+      res.status(500).json(fail('Upload failed'));
+    }
+  });
+
+  // User ticket list
+  router.get('/tickets', requireUser, async (req, res) => {
+    try {
+      const { data } = await supabaseAdmin.from('support_tickets').select('id,subject,status,priority,created_at').eq('user_id', req.user.id).order('created_at', { ascending: false });
+      res.json(ok({ tickets: data || [] }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  // Ticket detail with signed attachment URLs
+  router.get('/tickets/:ticketId', requireUser, async (req, res) => {
+    try {
+      const id = req.params.ticketId;
+      const { data: ticket } = await supabaseAdmin.from('support_tickets').select('*').eq('id', id).single();
+      if (!ticket || ticket.user_id !== req.user.id) return res.status(404).json(fail('Not found'));
+      const { data: msgs } = await supabaseAdmin.from('support_messages').select('*').eq('ticket_id', id).order('created_at');
+      const { data: atts } = await supabaseAdmin.from('support_attachments').select('*').eq('ticket_id', id);
+      const links = [];
+      for (const a of (atts||[])) {
+        const { data: signed } = await supabaseAdmin.storage.from(storageBucket).createSignedUrl(a.storage_path, 1800);
+        links.push({ ...a, url: signed?.signedUrl });
+      }
+      res.json(ok({ ticket, messages: msgs||[], attachments: links }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  // Admin routes
+  router.get('/admin/tickets', async (req, res) => {
+    try {
+      const token = getBearer(req);
+      const { data, error } = await supabaseAdmin.auth.getUser(token||'');
+      if (error || !data?.user) return res.status(401).json(fail('Unauthorized'));
+      const admin = await isAdmin(data.user);
+      if (!admin) return res.status(403).json(fail('Forbidden'));
+      const { data: rows } = await supabaseAdmin.from('support_tickets').select('id,subject,email,status,priority,assigned_to,created_at');
+      res.json(ok({ tickets: rows || [] }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  router.get('/admin/tickets/:id', async (req, res) => {
+    try {
+      const token = getBearer(req);
+      const { data, error } = await supabaseAdmin.auth.getUser(token||'');
+      if (error || !data?.user) return res.status(401).json(fail('Unauthorized'));
+      const admin = await isAdmin(data.user);
+      if (!admin) return res.status(403).json(fail('Forbidden'));
+      const id = req.params.id;
+      const { data: ticket } = await supabaseAdmin.from('support_tickets').select('*').eq('id', id).single();
+      const { data: msgs } = await supabaseAdmin.from('support_messages').select('*').eq('ticket_id', id).order('created_at');
+      res.json(ok({ ticket, messages: msgs||[] }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  router.post('/admin/tickets/:id/messages', express.json(), async (req, res) => {
+    try {
+      const token = getBearer(req);
+      const { data, error } = await supabaseAdmin.auth.getUser(token||'');
+      if (error || !data?.user) return res.status(401).json(fail('Unauthorized'));
+      const admin = await isAdmin(data.user);
+      if (!admin) return res.status(403).json(fail('Forbidden'));
+      const id = req.params.id;
+      const { body, is_internal } = req.body || {};
+      if (!body) return res.status(400).json(fail('Invalid body'));
+      await supabaseAdmin.from('support_messages').insert({ ticket_id: id, user_id: null, body, is_internal: !!is_internal });
+      if (!is_internal) {
+        const { data: ticket } = await supabaseAdmin.from('support_tickets').select('email').eq('id', id).single();
+        if (ticket?.email) await supabaseAdmin.from('email_queue').insert({ email: ticket.email, subject: `Update on ticket #${id}`, body });
+      }
+      res.json(ok({ ok: true }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  router.patch('/admin/tickets/:id', express.json(), async (req, res) => {
+    try {
+      const token = getBearer(req);
+      const { data, error } = await supabaseAdmin.auth.getUser(token||'');
+      if (error || !data?.user) return res.status(401).json(fail('Unauthorized'));
+      const admin = await isAdmin(data.user);
+      if (!admin) return res.status(403).json(fail('Forbidden'));
+      const id = req.params.id;
+      const allowedStatus = ['open','in_progress','waiting','resolved','closed'];
+      const allowedPrio = ['low','normal','high','urgent'];
+      const patch = {};
+      const { status, assigned_to, priority } = req.body || {};
+      if (status && allowedStatus.includes(status)) patch.status = status;
+      if (priority && allowedPrio.includes(priority)) patch.priority = priority;
+      if (assigned_to) patch.assigned_to = assigned_to;
+      await supabaseAdmin.from('support_tickets').update(patch).eq('id', id);
+      res.json(ok({ ok: true }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  app.use('/api/support', router);
+}
