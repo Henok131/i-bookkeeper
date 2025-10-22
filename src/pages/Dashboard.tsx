@@ -41,6 +41,9 @@ const Dashboard = () => {
     receiptsUploaded: 0,
     monthlyUploads: 0,
   });
+  const [planInfo, setPlanInfo] = useState<{ plan: string; uploads_used: number; uploads_limit: number } | null>(null);
+  const [testMode, setTestMode] = useState<boolean>(false);
+  const [alerts, setAlerts] = useState<{ overdueInvoices: number; overdueBills: number; anomalies: number }>()
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -50,6 +53,7 @@ const Dashboard = () => {
         setUser(session.user);
         loadProfile(session.user.id);
         loadStats(session.user.id);
+        loadPlan(session.user.id);
       }
     });
 
@@ -63,6 +67,36 @@ const Dashboard = () => {
 
     return () => subscription.unsubscribe();
   }, [navigate]);
+  useEffect(() => {
+    setTestMode(String(import.meta.env.VITE_STRIPE_TEST_MODE || "").toLowerCase() === "true");
+  }, []);
+
+  const statusBadge = () => {
+    const status = (profile?.subscription_status || '').toLowerCase();
+    const base = "px-2 py-1 rounded text-xs font-medium";
+    const color = status === 'active' ? 'bg-green-500/20 text-green-500' : status === 'trialing' ? 'bg-blue-500/20 text-blue-500' : 'bg-red-500/20 text-red-500';
+    const label = status ? status : 'free';
+    return <span className={`${base} ${color}`}>{label}</span>;
+  };
+
+  const renewalLine = () => {
+    const ends = profile?.subscription_ends_at ? new Date(profile.subscription_ends_at) : null;
+    if (!ends) return null;
+    const daysLeft = Math.ceil((ends.getTime() - Date.now()) / (1000*60*60*24));
+    const fmt = ends.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const status = (profile?.subscription_status || '').toLowerCase();
+    if (status === 'trialing') return <div className="text-xs opacity-80">Trial ends on {fmt}</div>;
+    if (status === 'active') return <div className="text-xs opacity-80">Renews on {fmt}</div>;
+    return <div className="text-xs opacity-80">Ends on {fmt}</div>;
+  };
+
+  const showEndingSoon = () => {
+    const ends = profile?.subscription_ends_at ? new Date(profile.subscription_ends_at) : null;
+    if (!ends) return false;
+    const daysLeft = Math.ceil((ends.getTime() - Date.now()) / (1000*60*60*24));
+    const status = (profile?.subscription_status || '').toLowerCase();
+    return (status === 'trialing' && daysLeft <= 3) || (status === 'active' && daysLeft <= 3);
+  };
 
   const loadProfile = async (userId: string) => {
     const { data, error } = await supabase
@@ -76,6 +110,14 @@ const Dashboard = () => {
     } else {
       setProfile(data);
     }
+  };
+
+  const loadPlan = async (userId: string) => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/plan?userId=${userId}`);
+      const data = await res.json();
+      if (res.ok) setPlanInfo(data);
+    } catch {}
   };
 
   const loadStats = async (userId: string) => {
@@ -93,6 +135,13 @@ const Dashboard = () => {
         monthlyUploads: profile?.monthly_uploads_used || 0,
       });
     }
+    // Overdue counts for alerts
+    const [arAging, apAging, anomalies] = await Promise.all([
+      supabase.from('v_ar_aging').select('invoice_id').eq('company_id', userId).neq('bucket','current'),
+      supabase.from('v_ap_aging').select('bill_id').eq('company_id', userId).neq('bucket','current'),
+      supabase.functions.invoke('anomaly-detection', { body: { userId } })
+    ]);
+    setAlerts({ overdueInvoices: arAging.data?.length || 0, overdueBills: apAging.data?.length || 0, anomalies: (anomalies.data?.flagged || []).length || 0 });
   };
 
   const getUploadLimit = () => {
@@ -100,6 +149,13 @@ const Dashboard = () => {
     const limits = { free: 2, starter: 50, pro: 200, business: 999999 };
     return limits[tier as keyof typeof limits];
   };
+
+  // Role-based simple partitioning
+  const [roles, setRoles] = useState<string[]>([]);
+  useEffect(()=>{ (async()=>{ const { data } = await supabase.from('user_roles').select('role'); setRoles((data||[]).map((r:any)=>r.role)); })(); },[]);
+
+  const isOwner = roles.includes('owner') || roles.includes('admin');
+  const isAccountant = roles.includes('accountant');
 
   return (
     <DashboardLayout user={user}>
@@ -116,23 +172,80 @@ const Dashboard = () => {
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-primary" />
-              Your Plan: {profile?.subscription_tier?.toUpperCase() || "FREE"}
+              Your Plan: {(planInfo?.plan || profile?.subscription_tier || 'free')?.toUpperCase()} · {statusBadge()} · {planInfo ? (planInfo.uploads_limit - planInfo.uploads_used) : (getUploadLimit() - stats.monthlyUploads)} uploads left
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span>Monthly Uploads</span>
-                <span className="font-semibold text-primary animate-counter">{stats.monthlyUploads} / {getUploadLimit()}</span>
+                <span className="font-semibold text-primary animate-counter">{planInfo?.uploads_used ?? stats.monthlyUploads} / {planInfo?.uploads_limit ?? getUploadLimit()}</span>
               </div>
-              <Progress value={(stats.monthlyUploads / getUploadLimit()) * 100} className="h-2" />
+              <Progress value={(((planInfo?.uploads_used ?? stats.monthlyUploads) / (planInfo?.uploads_limit ?? getUploadLimit())) * 100)} className="h-2" />
               {stats.monthlyUploads >= getUploadLimit() ? (
                 <p className="text-sm text-destructive">Upload limit reached. Upgrade your plan!</p>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {getUploadLimit() - stats.monthlyUploads} uploads remaining this month
+                  {(planInfo?.uploads_limit ?? getUploadLimit()) - (planInfo?.uploads_used ?? stats.monthlyUploads)} uploads remaining this month
                 </p>
               )}
+              <div>
+                <Button variant="outline" className="mt-2">Upgrade Plan</Button>
+              </div>
+              {renewalLine()}
+              {testMode && (
+                <div className="mt-2 inline-block px-2 py-1 bg-yellow-500/20 text-yellow-600 rounded text-xs">TEST MODE</div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {showEndingSoon() && (
+          <Card className="border-amber-500/40 bg-amber-500/10">
+            <CardContent className="pt-4">
+              <div className="text-sm">🚨 Your {profile?.subscription_status === 'trialing' ? 'free trial' : 'subscription'} ends soon – upgrade or manage billing to continue access.</div>
+              <div className="mt-2">
+                <Button
+                  variant="outline"
+                  onClick={async ()=>{
+                    if (!user?.id) return;
+                    const res = await fetch('/api/stripe/create-portal-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ userId: user.id, returnUrl: window.location.origin + '/dashboard' })});
+                    const json = await res.json(); if (json?.url) window.location.href = json.url;
+                  }}
+                >Manage Billing</Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card className="stat-card hover-glow animate-fade-up">
+          <CardHeader>
+            <CardTitle className="text-lg">Billing</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-2 items-center">
+              {(planInfo?.plan || profile?.subscription_tier || 'free') === 'free' || (profile?.subscription_status === 'trialing') ? (
+                <div className="flex-1 p-3 rounded border border-primary/30 bg-primary/10 text-sm">
+                  ⏳ Limited-Time Offer: Upgrade to Pro and get 1 month free! 🎁
+                </div>
+              ) : null}
+              <Button
+                variant="outline"
+                onClick={async ()=>{
+                  if (!user?.id) return;
+                  const plan = prompt('Choose plan: starter/pro/enterprise','starter') || 'starter';
+                  const res = await fetch('/api/stripe/create-checkout-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ plan, userId: user.id, successUrl: window.location.origin + '/dashboard', cancelUrl: window.location.origin + '/dashboard' })});
+                  const json = await res.json(); if (json?.url) window.location.href = json.url;
+                }}
+              >Subscribe</Button>
+              <Button
+                variant="outline"
+                onClick={async ()=>{
+                  if (!user?.id) return;
+                  const res = await fetch('/api/stripe/create-portal-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ userId: user.id, returnUrl: window.location.origin + '/dashboard' })});
+                  const json = await res.json(); if (json?.url) window.location.href = json.url;
+                }}
+              >Manage Billing</Button>
             </div>
           </CardContent>
         </Card>
@@ -184,6 +297,7 @@ const Dashboard = () => {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 md:gap-3">
+              {(isOwner || isAccountant) && (
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-primary/10 hover:text-primary hover:border-primary"
@@ -192,6 +306,7 @@ const Dashboard = () => {
                 <Upload className="mr-2 h-4 w-4" />
                 Upload Invoice
               </Button>
+              )}
               {isMobile && (
                 <>
                   <Button
@@ -228,6 +343,7 @@ const Dashboard = () => {
                 <GitCompareArrows className="mr-2 h-4 w-4" />
                 Reconciliation
               </Button>
+              {(isOwner || isAccountant) && (
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-accent/10 hover:text-accent hover:border-accent"
@@ -236,6 +352,8 @@ const Dashboard = () => {
                 <BarChart3 className="mr-2 h-4 w-4" />
                 Analyze
               </Button>
+              )}
+              {(isOwner || isAccountant) && (
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-primary/10 hover:text-primary hover:border-primary"
@@ -244,6 +362,7 @@ const Dashboard = () => {
                 <DollarSign className="mr-2 h-4 w-4" />
                 Add Budget
               </Button>
+              )}
               <Button
                 variant="outline"
                 className="w-full justify-start hover:bg-accent/10 hover:text-accent hover:border-accent"
@@ -263,6 +382,27 @@ const Dashboard = () => {
             </div>
           </CardContent>
         </Card>
+
+        {(isOwner || isAccountant) && alerts && (
+          <Card className="stat-card hover-glow animate-fade-up">
+            <CardHeader>
+              <CardTitle>Alerts</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+                  Overdue Invoices: <strong>{alerts.overdueInvoices}</strong>
+                </div>
+                <div className="p-3 rounded-lg bg-amber-200/10 border border-amber-200/20">
+                  Bills Due: <strong>{alerts.overdueBills}</strong>
+                </div>
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 col-span-2">
+                  ⚠️ Anomalies: <strong>{alerts.anomalies}</strong>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Key Metrics Row */}
         <Card className="stat-card hover-glow animate-fade-up">

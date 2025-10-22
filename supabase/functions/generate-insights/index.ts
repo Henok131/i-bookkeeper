@@ -19,7 +19,6 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
     // Get user's transactions
     const { data: transactions } = await supabaseClient
@@ -58,40 +57,25 @@ serve(async (req) => {
       }))
     };
 
-    // Generate insights with AI
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          {
-            role: "system",
-            content: `You are a financial advisor. Analyze transaction data and provide insights.
-Return ONLY valid JSON with this exact structure:
-{
-  "trends": "2-3 sentence summary of spending trends",
-  "categories": "breakdown of top spending categories",
-  "recommendations": ["3-5 actionable recommendations as array items"]
-}`
-          },
-          {
-            role: "user",
-            content: `Analyze this financial data and provide insights:\n${JSON.stringify(summary, null, 2)}`
-          }
-        ]
-      }),
-    });
+    // Deterministic, non-AI fallback summary
+    const topCategory = Object.entries(summary.categories)
+      .sort((a: any, b: any) => Number(b[1]) - Number(a[1]))[0]?.[0];
+    const last5 = summary.recentTransactions.slice(0, 5);
 
-    if (!aiResponse.ok) {
-      throw new Error("AI analysis failed");
-    }
-
-    const aiData = await aiResponse.json();
-    const insights = JSON.parse(aiData.choices[0].message.content);
+    const insights = {
+      trends: topCategory
+        ? `Top category is ${topCategory} with $${summary.categories[topCategory].toFixed(2)} spent. ${summary.totalTransactions} transactions totaling $${summary.totalAmount.toFixed(2)}.`
+        : `No dominant category. ${summary.totalTransactions} transactions totaling $${summary.totalAmount.toFixed(2)}.`,
+      categories: `Top categories: ${Object.entries(summary.categories)
+        .slice(0, 3)
+        .map(([k, v]: any) => `${k}: $${Number(v).toFixed(2)}`)
+        .join(", ")}`,
+      recommendations: [
+        "Review top 3 categories for potential savings",
+        "Set monthly budget limits for overspending areas",
+        "Consolidate recurring subscriptions where possible",
+      ],
+    };
 
     return new Response(
       JSON.stringify(insights),

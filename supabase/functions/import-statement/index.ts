@@ -399,61 +399,27 @@ function extractVendor(description: string): string {
 }
 
 async function categorizeTransaction(description: string, amount: number) {
-  const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-  
-  try {
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-2.5-flash',
-        messages: [{
-          role: 'user',
-          content: `Categorize this transaction:
-Description: ${description}
-Amount: ${amount}
-
-Return JSON with: 
-{
-  "category": "food_dining|transportation|utilities|rent_mortgage|office_supplies|equipment|services|travel|entertainment|healthcare|insurance|taxes|other",
-  "confidence": 0.0-1.0,
-  "suggestions": ["category1", "category2", "category3"]
-}`
-        }],
-        tools: [{
-          type: "function",
-          function: {
-            name: "categorize",
-            parameters: {
-              type: "object",
-              properties: {
-                category: { type: "string" },
-                confidence: { type: "number" },
-                suggestions: { type: "array", items: { type: "string" } }
-              },
-              required: ["category", "confidence", "suggestions"]
-            }
-          }
-        }],
-        tool_choice: { type: "function", function: { name: "categorize" } }
-      }),
-    });
-
-    const data = await response.json();
-    const args = JSON.parse(data.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments || '{}');
-    
-    return {
-      category: args.category || 'other',
-      confidence: args.confidence || 0.5,
-      suggestions: args.suggestions || []
-    };
-  } catch (e) {
-    console.error('AI categorization failed:', e);
-    return { category: 'other', confidence: 0.3, suggestions: [] };
+  const s = description.toLowerCase();
+  let category: string = 'other';
+  let confidence = 0.6;
+  const rules: Array<{ re: RegExp; cat: string }> = [
+    { re: /uber|lyft|taxi|fuel|gas|shell|chevron/, cat: 'transportation' },
+    { re: /walmart|costco|target|staples|office|paper|pen|amazon/, cat: 'office_supplies' },
+    { re: /restaurant|diner|mcdonald|burger|pizza|cafe|coffee|starbucks|lidl|aldi|grocery|grocer/, cat: 'food_dining' },
+    { re: /aws|gcp|azure|consult|service|saas|subscription/, cat: 'services' },
+    { re: /hotel|airbnb|flight|airlines|booking|expedia/, cat: 'travel' },
+    { re: /doctor|clinic|pharmacy|medic|dental|hospital/, cat: 'healthcare' },
+    { re: /insurance|premium|insur/, cat: 'insurance' },
+    { re: /rent|mortgage|landlord/, cat: 'rent_mortgage' },
+    { re: /electric|water|utility|utilities|comcast|verizon|internet/, cat: 'utilities' },
+    { re: /camera|laptop|printer|equipment|machinery/, cat: 'equipment' },
+    { re: /tax\b|irs|vat|sales tax/, cat: 'taxes' },
+    { re: /movie|theater|netflix|spotify|entertainment/, cat: 'entertainment' },
+  ];
+  for (const r of rules) {
+    if (r.re.test(s)) { category = r.cat; confidence = 0.8; break; }
   }
+  return { category, confidence, suggestions: [] };
 }
 
 function hashString(str: string): string {

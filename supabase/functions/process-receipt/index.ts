@@ -63,10 +63,8 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("Missing LOVABLE_API_KEY in environment");
-    }
+    // Optional external OCR service for images (self-hosted)
+    const OCR_SERVICE_URL = Deno.env.get("OCR_SERVICE_URL");
 
     // ---- Parse QR Payload ----
     let qrData: any = null;
@@ -82,44 +80,20 @@ serve(async (req) => {
     let ocrData: any = null;
     const flags: string[] = [];
 
-    if (imageUrl) {
-      const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
-          messages: [
-            {
-              role: "system",
-              content:
-                `Extract all visible receipt data and return strict JSON:
-                {"date":"YYYY-MM-DD","vendor":"string","amount":0.00,"tax":0.00,"currency":"USD","items":["item1","item2"],"quality":"clear|blurry"}`,
-            },
-            {
-              role: "user",
-              content: [
-                { type: "text", text: "Extract all data from this receipt image." },
-                { type: "image_url", image_url: { url: imageUrl } },
-              ],
-            },
-          ],
-        }),
-      });
-
-      if (aiResponse.ok) {
-        const aiJson = await aiResponse.json();
-        try {
-          ocrData = JSON.parse(aiJson?.choices?.[0]?.message?.content ?? "{}");
-        } catch {
-          console.warn("[process-receipt] AI returned invalid JSON");
+    if (imageUrl && OCR_SERVICE_URL) {
+      try {
+        const resp = await fetch(OCR_SERVICE_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageUrl }),
+        });
+        if (resp.ok) {
+          ocrData = await resp.json();
+        } else {
+          console.warn("[process-receipt] OCR service failed", resp.status);
         }
-
-        if (ocrData?.quality === "blurry") flags.push("blurry");
-      } else {
-        console.warn("[process-receipt] AI OCR request failed", aiResponse.status);
+      } catch (e) {
+        console.warn("[process-receipt] OCR service error", e);
       }
     }
 
@@ -149,47 +123,34 @@ serve(async (req) => {
 
     if (existing && existing.length > 0) flags.push("duplicate");
 
-    // ---- Step 5: Categorization ----
-    const catResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          {
-            role: "system",
-            content: `Categorize this expense. Return JSON:
-              {"category":"food_dining|transportation|utilities|rent_mortgage|office_supplies|equipment|services|travel|entertainment|healthcare|insurance|taxes|other",
-               "confidence":0.0-1.0,
-               "explanation":"string"}`,
-          },
-          {
-            role: "user",
-            content: `Vendor: ${merchant}, Amount: ${total}, Items: ${
-              ocrData?.items?.join(", ") || "none"
-            }`,
-          },
-        ],
-      }),
-    });
-
+    // ---- Step 5: Categorization via internal ml-classifier ----
     let category = "other";
     let confidence = 0.5;
-    let explanation = "No explanation provided.";
+    let explanation = "Auto-categorized by ml-classifier.";
 
-    if (catResponse.ok) {
-      const catJson = await catResponse.json();
-      try {
-        const catParsed = JSON.parse(catJson?.choices?.[0]?.message?.content ?? "{}");
-        category = catParsed.category ?? category;
-        confidence = catParsed.confidence ?? confidence;
-        explanation = catParsed.explanation ?? explanation;
-      } catch {
-        console.warn("[process-receipt] Invalid JSON from categorization model");
+    try {
+      const classifierUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ml-classifier`;
+      const clf = await fetch(classifierUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          description: `Vendor: ${merchant}`,
+          amount: Number(total) || 0,
+          text: (ocrData?.items || []).join(", ") || undefined,
+        }),
+      });
+      if (clf.ok) {
+        const c = await clf.json();
+        if (typeof c?.category === "string") category = c.category;
+        if (typeof c?.confidence === "number") confidence = c.confidence;
+      } else {
+        console.warn("[process-receipt] ml-classifier request failed", clf.status);
       }
+    } catch (e) {
+      console.warn("[process-receipt] ml-classifier error", e);
     }
 
     const needs_review = confidence < 0.7 || flags.includes("mismatch-total");

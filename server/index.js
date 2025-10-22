@@ -4,6 +4,13 @@ import cors from "cors";
 import multer from "multer";
 import fs from "fs/promises";
 import path from "path";
+import Stripe from "stripe";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import dotenv from "dotenv";
+import { z } from "zod";
+import { configureLogger } from "./utils/process.js";
+import fetch from "node-fetch";
+import registerSupportRoutes from "./routes/support.js";
 
 // FIXED pdf-parse import for ESM
 import { createRequire } from "module";
@@ -15,6 +22,7 @@ import mammoth from "mammoth";
 import { parse as csvParse } from "csv-parse/sync";
 
 
+dotenv.config();
 const app = express();
 app.use(cors({ origin: "*"}));
 
@@ -24,6 +32,217 @@ const ok = (data) => ({ ok: true, ...data });
 const fail = (message) => ({ ok: false, error: message });
 
 app.get("/healthz", (_req, res) => res.json(ok({ status: "up" })));
+// ===== Stripe Setup =====
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", { apiVersion: "2024-06-20" });
+const supabaseAdmin = createSupabaseClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+
+const PRICE_MAP = {
+  starter: process.env.STRIPE_PRICE_STARTER || "",
+  pro: process.env.STRIPE_PRICE_PRO || "",
+  enterprise: process.env.STRIPE_PRICE_ENTERPRISE || "",
+};
+
+async function ensureStripeCustomer(userId) {
+  const { data: prof } = await supabaseAdmin
+    .from("profiles")
+    .select("id, email, stripe_customer_id")
+    .eq("id", userId)
+    .single();
+  if (!prof) throw new Error("Profile not found");
+  if (prof.stripe_customer_id) return prof.stripe_customer_id;
+  const customer = await stripe.customers.create({ email: prof.email, metadata: { userId } });
+  await supabaseAdmin
+    .from("profiles")
+    .update({ stripe_customer_id: customer.id })
+    .eq("id", userId);
+  return customer.id;
+}
+
+function mapPriceToTier(priceId) {
+  const entries = Object.entries(PRICE_MAP);
+  for (const [tier, pid] of entries) {
+    if (pid && pid === priceId) return tier;
+  }
+  return null;
+}
+
+// Use raw body for webhook signature verification
+app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+  const sig = req.headers["stripe-signature"];
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || "";
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+  } catch (err) {
+    console.error("Webhook signature verification failed.", err);
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  try {
+    // Optional: persist event for audit (requires a table); logging for now
+    console.log("[stripe] event:", event.type);
+    // Store event to stripe_events (optional)
+    try {
+      const customerId = event.data?.object?.customer || null;
+      let userId = null;
+      if (customerId) {
+        const { data: p } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+        userId = p?.id || null;
+      }
+      await supabaseAdmin.from('stripe_events').insert({ id: event.id, event_type: event.type, user_id: userId, customer_id: customerId, raw_event: event });
+    } catch (e) { console.warn('[stripe] event store failed', e.message); }
+
+    switch (event.type) {
+      case "customer.subscription.created":
+      case "customer.subscription.updated":
+      case "customer.subscription.deleted": {
+        const sub = event.data.object; // Subscription
+        const customerId = sub.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).single();
+        if (prof?.id) {
+          const item = sub.items?.data?.[0];
+          const priceId = item?.price?.id || null;
+          const tier = mapPriceToTier(priceId) || null;
+          const endsAt = sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null;
+          await supabaseAdmin.from('profiles').update({
+            subscription_tier: tier,
+            subscription_status: sub.status,
+            subscription_ends_at: endsAt,
+          }).eq('id', prof.id);
+        }
+        break;
+      }
+      case "checkout.session.completed": {
+        const session = event.data.object; // Checkout Session
+        const customerId = session.customer;
+        if (customerId) {
+          const { data: prof } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+          if (prof?.id) {
+            // Retrieve subscription to map tier
+            let subscription = null;
+            if (session.subscription) {
+              subscription = await stripe.subscriptions.retrieve(session.subscription);
+            }
+            const priceId = subscription?.items?.data?.[0]?.price?.id || null;
+            const tier = mapPriceToTier(priceId) || null;
+            const endsAt = subscription?.current_period_end ? new Date(subscription.current_period_end * 1000).toISOString() : null;
+            await supabaseAdmin.from('profiles').update({
+              stripe_customer_id: customerId,
+              subscription_tier: tier || 'starter',
+              subscription_status: subscription?.status || 'active',
+              subscription_ends_at: endsAt,
+            }).eq('id', prof.id);
+          }
+        }
+        break;
+      }
+      case "customer.subscription.created": {
+        const sub = event.data.object;
+        const customerId = sub.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id,email').eq('stripe_customer_id', customerId).maybeSingle();
+        if (prof?.id) {
+          // Trial start email
+          await supabaseAdmin.from('email_queue').insert({ user_id: prof.id, email: prof.email, subject: 'Welcome to i-Bookkeeper', body: 'Thanks for starting your trial! Here are next steps...' });
+          if (sub.trial_end) {
+            const threeDaysBefore = new Date(sub.trial_end*1000 - 3*24*60*60*1000).toISOString();
+            await supabaseAdmin.from('email_queue').insert({ user_id: prof.id, email: prof.email, subject: 'Your trial ends soon', body: 'Upgrade now to continue access.', scheduled_at: threeDaysBefore });
+          }
+        }
+        break;
+      }
+      case "customer.subscription.deleted": {
+        const sub = event.data.object;
+        const customerId = sub.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id,email').eq('stripe_customer_id', customerId).maybeSingle();
+        if (prof?.id) {
+          await supabaseAdmin.from('email_queue').insert({ user_id: prof.id, email: prof.email, subject: 'Sorry to see you go', body: 'We would love your feedback. How can we improve?' });
+        }
+        break;
+      }
+      case "invoice.payment_failed":
+      case "invoice.payment_succeeded": {
+        const invoice = event.data.object;
+        const customerId = invoice.customer;
+        const { data: prof } = await supabaseAdmin.from('profiles').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+        if (prof?.id) {
+          await supabaseAdmin.from('profiles').update({ subscription_status: invoice.status || null }).eq('id', prof.id);
+        }
+        break;
+      }
+      // Handle rest of the declared events implicitly via logging
+      default:
+        break;
+    }
+  } catch (err) {
+    console.error("[stripe] handler error", err);
+    return res.status(500).send("handler error");
+  }
+
+  res.json({ received: true });
+});
+
+// Parse JSON after webhook (raw) route
+app.use(express.json());
+
+// ===== Support Ticket APIs =====
+registerSupportRoutes({ app, supabaseAdmin });
+
+// Create Checkout Session
+app.post("/api/stripe/create-checkout-session", async (req, res) => {
+  const schema = z.object({ plan: z.enum(["starter","pro","enterprise"]), userId: z.string(), successUrl: z.string().url(), cancelUrl: z.string().url() });
+  const parse = schema.safeParse(req.body);
+  if (!parse.success) return res.status(400).json(fail("Invalid payload"));
+  try {
+    const customerId = await ensureStripeCustomer(parse.data.userId);
+    const priceId = PRICE_MAP[parse.data.plan];
+    if (!priceId) return res.status(500).json(fail("Price not configured"));
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      customer: customerId,
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: parse.data.successUrl,
+      cancel_url: parse.data.cancelUrl,
+      metadata: { userId: parse.data.userId, plan: parse.data.plan },
+      // customer lookup can be added here using Supabase stored stripe_customer_id
+    });
+    res.json(ok({ id: session.id, url: session.url }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json(fail("Stripe error"));
+  }
+});
+
+// Billing Portal
+app.post("/api/stripe/create-portal-session", async (req, res) => {
+  const schema = z.object({ userId: z.string(), returnUrl: z.string().url() });
+  const parse = schema.safeParse(req.body);
+  if (!parse.success) return res.status(400).json(fail("Invalid payload"));
+  try {
+    const customerId = await ensureStripeCustomer(parse.data.userId);
+    const session = await stripe.billingPortal.sessions.create({
+      customer: customerId,
+      return_url: parse.data.returnUrl,
+    });
+    res.json(ok({ url: session.url }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json(fail("Stripe portal error"));
+  }
+});
+
+// Cancel subscription
+app.post("/api/stripe/cancel-subscription", async (req, res) => {
+  const schema = z.object({ subscriptionId: z.string() });
+  const parse = schema.safeParse(req.body);
+  if (!parse.success) return res.status(400).json(fail("Invalid payload"));
+  try {
+    const sub = await stripe.subscriptions.update(parse.data.subscriptionId, { cancel_at_period_end: true });
+    res.json(ok({ status: sub.status }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json(fail("Cancel failed"));
+  }
+});
 
 app.post("/extract", upload.single("file"), async (req, res) => {
   if (!req.file) return res.status(400).json(fail("No file uploaded"));
@@ -78,3 +297,29 @@ app.post("/extract", upload.single("file"), async (req, res) => {
 
 const PORT = process.env.PORT || 8000;
 app.listen(PORT, () => console.log(`Extractor running on http://localhost:${PORT}`));
+
+// Configure server-side logger sink -> app_logs
+configureLogger({
+  insert: async ({ level, message, context, userId, route, timestamp }) => {
+    try {
+      await supabaseAdmin.from('app_logs').insert({ level, message, context, user_id: userId || null, route: route || null, timestamp });
+    } catch (e) {
+      console.warn('[logger] failed to insert app_logs', e?.message || e);
+    }
+  },
+  notifyCritical: async ({ message, context, userId, route }) => {
+    try {
+      const webhook = process.env.SLACK_WEBHOOK_URL || '';
+      const supportEmail = process.env.SENDGRID_TO_CRITICAL || 'support@asenaytech.com';
+      const bodyText = `CRITICAL ERROR\nMessage: ${message}\nUser: ${userId||'-'}\nRoute: ${route||'-'}\nContext: ${JSON.stringify(context||{}, null, 2)}`;
+      if (webhook) {
+        await fetch(webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: bodyText }) });
+        return;
+      }
+      // Fallback: queue email via email_queue
+      await supabaseAdmin.from('email_queue').insert({ email: supportEmail, subject: 'CRITICAL ERROR', body: bodyText });
+    } catch (e) {
+      console.warn('[logger] notifyCritical failed', e?.message || e);
+    }
+  }
+});

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { extractFile } from "../lib/api";
+import { extractFile, canUploadToday } from "../lib/api";
+import { canUploadReceipts } from "@/integrations/supabase/client";
 
 export default function UploadBox() {
   const [busy, setBusy] = useState(false);
@@ -10,6 +11,18 @@ export default function UploadBox() {
     const file = e.target.files?.[0];
     if (!file) return;
     setBusy(true); setError(null); setResult(null);
+    const allowedRole = await canUploadReceipts();
+    if (!allowedRole) {
+      setBusy(false);
+      setError("You do not have permission to upload receipts");
+      return;
+    }
+    const limit = await canUploadToday();
+    if (!limit.allowed) {
+      setBusy(false);
+      setError(limit.reason || "Upload limit reached");
+      return;
+    }
     const out = await extractFile(file);
     setBusy(false);
     if (!out.ok) setError(out.error || "Failed");

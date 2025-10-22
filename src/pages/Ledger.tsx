@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { format } from "date-fns";
+import { canDownloadReceipts } from "@/integrations/supabase/client";
 import PageTabs from "@/components/PageTabs";
 import { AllTransactionsTab, NeedsReviewTab, ReconcileTab, VendorsTab } from "./LedgerTabs";
 
@@ -30,6 +31,7 @@ const Ledger = () => {
   const [user, setUser] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [canDownload, setCanDownload] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -38,6 +40,8 @@ const Ledger = () => {
       } else {
         setUser(session.user);
         loadTransactions(session.user.id);
+        // RBAC: determine if user can download receipts/exports
+        canDownloadReceipts().then(setCanDownload);
       }
     });
   }, [navigate]);
@@ -104,7 +108,7 @@ const Ledger = () => {
               <Plus className="mr-2 h-4 w-4" />
               Add
             </Button>
-            <Button variant="outline" className="hover-lift text-sm md:text-base flex-1 md:flex-none">
+            <Button variant="outline" className="hover-lift text-sm md:text-base flex-1 md:flex-none" disabled={!canDownload}>
               <Download className="mr-2 h-4 w-4" />
               Export
             </Button>

@@ -42,7 +42,12 @@ export const AllTransactionsTab = ({ transactions, loading, handleDelete, getCat
                   {format(new Date(transaction.date), "MMM dd")}
                 </TableCell>
                 <TableCell className="font-medium text-xs md:text-sm">
-                  {transaction.description}
+                  <div className="flex items-center gap-2">
+                    <span>{transaction.description}</span>
+                    {transaction.source === 'manual' && (
+                      <Badge variant="secondary" className="text-[10px]">🖊️ Manually Entered</Badge>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="hidden sm:table-cell text-xs md:text-sm">{transaction.vendor || "-"}</TableCell>
                 <TableCell className="hidden md:table-cell">

@@ -1,4 +1,5 @@
 import { ReactNode, useState } from "react";
+import { useI18n } from "@/hooks/useI18n";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import FloatingChat from "@/components/FloatingChat";
+import ConsentGate from "@/components/ConsentGate";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Sheet,
@@ -52,6 +54,7 @@ const DashboardLayout = ({ children, user }: DashboardLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
+  const { locale, setLocale } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>(() => {
@@ -301,6 +304,20 @@ const DashboardLayout = ({ children, user }: DashboardLayoutProps) => {
               <h2 className="font-bold text-primary">AI Bookkeeper</h2>
             </div>
             <div className="flex items-center gap-2">
+              {(() => {
+                const otherLang = locale === 'en' ? 'de' : 'en';
+                const otherLabel = otherLang === 'en' ? '🇬🇧 EN' : '🇩🇪 DE';
+                return (
+                  <select
+                    value={otherLang}
+                    onChange={(e)=>setLocale(e.target.value as any)}
+                    className="border rounded px-2 py-1 text-xs"
+                    aria-label="Language"
+                  >
+                    <option value={otherLang}>{otherLabel}</option>
+                  </select>
+                );
+              })()}
               <Button
                 variant="default"
                 size="sm"
@@ -336,6 +353,7 @@ const DashboardLayout = ({ children, user }: DashboardLayoutProps) => {
 
       {/* Main Content */}
       <main className="flex-1 overflow-auto w-full">
+        <ConsentGate />
         {/* Desktop Header with Upgrade Button */}
         {!isMobile && (
           <div className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-xl">

@@ -15,3 +15,22 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     autoRefreshToken: true,
   }
 });
+
+// RBAC helpers
+export type AppRole = 'viewer' | 'accountant' | 'admin' | 'owner' | 'member';
+
+export async function getUserRoles(): Promise<AppRole[]> {
+  const { data: auth } = await supabase.auth.getUser();
+  const userId = auth.user?.id;
+  if (!userId) return [];
+  const { data } = await supabase.from('user_roles').select('role').eq('user_id', userId);
+  return (data || []).map((r: any) => r.role as AppRole);
+}
+
+export async function hasAnyRole(roles: AppRole[]): Promise<boolean> {
+  const userRoles = await getUserRoles();
+  return roles.some((r) => userRoles.includes(r));
+}
+
+export const canUploadReceipts = async () => hasAnyRole(['accountant', 'admin', 'owner']);
+export const canDownloadReceipts = async () => hasAnyRole(['viewer', 'member', 'accountant', 'admin', 'owner']);
