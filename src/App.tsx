@@ -23,6 +23,7 @@ import Payments from "./pages/Payments";
 import BankTransactions from "./pages/BankTransactions";
 import Inbox from "./pages/Inbox";
 import Admin from "./pages/Admin";
+import AdminSupportDetail from "./pages/admin/SupportDetail";
 import Support from "./pages/Support";
 import SupportTickets from "./pages/SupportTickets";
 import NotFound from "./pages/NotFound";
@@ -52,6 +53,7 @@ const App = () => (
         <Route path="/bank-transactions" element={<BankTransactions />} />
         <Route path="/inbox" element={<Inbox />} />
         <Route path="/admin" element={<Admin />} />
+        <Route path="/admin/support/:id" element={<AdminSupportDetail />} />
         <Route path="/support" element={<Support />} />
         <Route path="/support/tickets" element={<SupportTickets />} />
         <Route path="/chat" element={<Chat />} />

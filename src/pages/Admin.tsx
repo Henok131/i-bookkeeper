@@ -8,6 +8,7 @@ import AdminPlans from "./admin/Plans";
 import AdminAnalytics from "./admin/Analytics";
 import AdminAudit from "./admin/Audit";
 import AdminSettings from "./admin/Settings";
+import AdminSupportList from "./admin/SupportList";
 import AdminBilling from "./admin/Billing";
 import AdminCRM from "./admin/CRM";
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -30,6 +31,7 @@ export default function Admin() {
                 { value: 'audit', label: 'Audit Logs', content: <AdminAudit /> },
                 { value: 'settings', label: 'Settings', content: <AdminSettings /> },
                 { value: 'billing', label: 'Billing', content: <AdminBilling /> },
+                { value: 'support', label: 'Support', content: <AdminSupportList /> },
               ]} />
             </CardContent>
           </Card>

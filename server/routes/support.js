@@ -170,7 +170,13 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       const id = req.params.id;
       const { data: ticket } = await supabaseAdmin.from('support_tickets').select('*').eq('id', id).single();
       const { data: msgs } = await supabaseAdmin.from('support_messages').select('*').eq('ticket_id', id).order('created_at');
-      res.json(ok({ ticket, messages: msgs||[] }));
+      const { data: atts } = await supabaseAdmin.from('support_attachments').select('*').eq('ticket_id', id);
+      const links = [];
+      for (const a of (atts||[])) {
+        const { data: signed } = await supabaseAdmin.storage.from(storageBucket).createSignedUrl(a.storage_path, 1800);
+        links.push({ ...a, url: signed?.signedUrl });
+      }
+      res.json(ok({ ticket, messages: msgs||[], attachments: links }));
     } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
   });
 
@@ -211,6 +217,37 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       await supabaseAdmin.from('support_tickets').update(patch).eq('id', id);
       res.json(ok({ ok: true }));
     } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  // Admin: upload attachments
+  router.post('/admin/tickets/:id/attachments', upload.array('files', 5), async (req, res) => {
+    try {
+      const token = getBearer(req);
+      const { data, error } = await supabaseAdmin.auth.getUser(token||'');
+      if (error || !data?.user) return res.status(401).json(fail('Unauthorized'));
+      const admin = await isAdmin(data.user);
+      if (!admin) return res.status(403).json(fail('Forbidden'));
+
+      const id = req.params.id;
+      const files = req.files || [];
+      const allowed = ['image/png','image/jpeg','application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+      let total = 0;
+      for (const f of files) {
+        if (!allowed.includes(f.mimetype)) return res.status(400).json(fail('Invalid file type'));
+        total += f.size;
+      }
+      if (total > 5*1024*1024) return res.status(400).json(fail('Attachments exceed 5MB total'));
+
+      for (const f of files) {
+        const buf = await (await import('fs/promises')).readFile(f.path);
+        const storagePath = `${data.user.id}/tickets/${id}/${Date.now()}-${f.originalname}`;
+        const { error: upErr } = await supabaseAdmin.storage.from(storageBucket).upload(storagePath, buf, { contentType: f.mimetype });
+        if (upErr) throw upErr;
+        await supabaseAdmin.from('support_attachments').insert({ ticket_id: id, storage_path: storagePath, filename: f.originalname, content_type: f.mimetype, size: f.size, uploaded_by: data.user.id });
+        await (await import('fs/promises')).unlink(f.path);
+      }
+      res.json(ok({ uploaded: files.length }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Upload failed')); }
   });
 
   app.use('/api/support', router);

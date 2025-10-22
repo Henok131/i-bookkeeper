@@ -107,6 +107,24 @@
     "reply_success": "Antwort gesendet",
     "reply_error": "Antwort konnte nicht gesendet werden",
     "go_back": "Zurück zum Support",
-    "resolved": "Gelöst"
+    "resolved": "Gelöst",
+
+    "admin_title": "Support-Tickets (Admin)",
+    "status": "Status",
+    "priority": "Priorität",
+    "assigned_to": "Zugewiesen an",
+    "created_at": "Erstellt am",
+    "reply_send": "Antwort senden",
+    "internal_note": "Interne Notiz",
+    "update_status": "Status aktualisieren",
+    "update_priority": "Priorität aktualisieren",
+    "update_assignee": "Zuständigkeit aktualisieren",
+    "upload_attachment": "Anhang hochladen",
+    "ticket_history": "Ticket-Verlauf",
+    "ticket_metadata": "Metadaten",
+    "export_csv": "CSV exportieren",
+    "no_tickets_found": "Keine Tickets gefunden",
+    "new_tickets": "Neu",
+    "view_ticket": "Ticket ansehen"
   }
 }

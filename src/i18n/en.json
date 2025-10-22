@@ -107,6 +107,24 @@
     "reply_success": "Reply sent",
     "reply_error": "Failed to send reply",
     "go_back": "Go back to Support",
-    "resolved": "Resolved"
+    "resolved": "Resolved",
+
+    "admin_title": "Support Tickets (Admin)",
+    "status": "Status",
+    "priority": "Priority",
+    "assigned_to": "Assigned To",
+    "created_at": "Created At",
+    "reply_send": "Send Reply",
+    "internal_note": "Internal note",
+    "update_status": "Update Status",
+    "update_priority": "Update Priority",
+    "update_assignee": "Update Assignee",
+    "upload_attachment": "Upload Attachment",
+    "ticket_history": "Ticket History",
+    "ticket_metadata": "Metadata",
+    "export_csv": "Export CSV",
+    "no_tickets_found": "No tickets found",
+    "new_tickets": "New",
+    "view_ticket": "View Ticket"
   }
 }
