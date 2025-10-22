@@ -11,17 +11,25 @@ type RetryOptions = {
 export type ProcessResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 type LogPayload = { level: 'info' | 'error'; message: string; context?: any; userId?: string | null; route?: string | null; timestamp?: string };
+type NotifyPayload = { message: string; context?: any; userId?: string | null; route?: string | null };
 
 let serverInsert: null | ((payload: LogPayload) => Promise<void>) = null;
+let serverNotify: null | ((payload: NotifyPayload) => Promise<void>) = null;
 
-export function configureLogger(options: { insert: (payload: LogPayload) => Promise<void> }) {
+export function configureLogger(options: { insert: (payload: LogPayload) => Promise<void>; notifyCritical?: (payload: NotifyPayload) => Promise<void> }) {
   serverInsert = options.insert;
+  serverNotify = options.notifyCritical || null;
 }
 
 export const logger = {
   error: async (message: string, meta?: Record<string, any>, ctx?: { userId?: string | null; route?: string | null }) => {
     try { console.error(`[error] ${message}`, meta || {}); } catch {}
     try { if (serverInsert) await serverInsert({ level: 'error', message, context: meta || null, userId: ctx?.userId ?? null, route: ctx?.route ?? null, timestamp: new Date().toISOString() }); } catch {}
+    try {
+      if ((meta as any)?.critical === true && serverNotify) {
+        await serverNotify({ message, context: meta || null, userId: ctx?.userId ?? null, route: ctx?.route ?? null });
+      }
+    } catch {}
   },
   info: async (message: string, meta?: Record<string, any>, ctx?: { userId?: string | null; route?: string | null }) => {
     try { console.log(`[info] ${message}`, meta || {}); } catch {}

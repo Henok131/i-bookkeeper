@@ -9,6 +9,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { configureLogger } from "../src/utils/process.ts";
+import fetch from "node-fetch";
 import registerSupportRoutes from "./routes/support.js";
 
 // FIXED pdf-parse import for ESM
@@ -304,6 +305,21 @@ configureLogger({
       await supabaseAdmin.from('app_logs').insert({ level, message, context, user_id: userId || null, route: route || null, timestamp });
     } catch (e) {
       console.warn('[logger] failed to insert app_logs', e?.message || e);
+    }
+  },
+  notifyCritical: async ({ message, context, userId, route }) => {
+    try {
+      const webhook = process.env.SLACK_WEBHOOK_URL || '';
+      const supportEmail = process.env.SENDGRID_TO_CRITICAL || 'support@asenaytech.com';
+      const bodyText = `CRITICAL ERROR\nMessage: ${message}\nUser: ${userId||'-'}\nRoute: ${route||'-'}\nContext: ${JSON.stringify(context||{}, null, 2)}`;
+      if (webhook) {
+        await fetch(webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: bodyText }) });
+        return;
+      }
+      // Fallback: queue email via email_queue
+      await supabaseAdmin.from('email_queue').insert({ email: supportEmail, subject: 'CRITICAL ERROR', body: bodyText });
+    } catch (e) {
+      console.warn('[logger] notifyCritical failed', e?.message || e);
     }
   }
 });
