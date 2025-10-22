@@ -1,5 +1,6 @@
 import express from 'express';
 import multer from 'multer';
+import { handleWithRetry } from '../../src/utils/process.ts';
 
 export default function registerSupportRoutes({ app, supabaseAdmin, storageBucket = 'support-attachments' }) {
   const router = express.Router();
@@ -41,25 +42,24 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       const { subject, project_id, message, priority = 'normal', language = 'en' } = req.body || {};
       if (!subject || subject.length < 3) return res.status(400).json(fail('Invalid subject'));
       if (!message || message.length < 5) return res.status(400).json(fail('Invalid message'));
-      const { data: profile } = await supabaseAdmin.from('profiles').select('id,email').eq('id', req.user.id).single();
-      const { data: ins, error } = await supabaseAdmin
-        .from('support_tickets')
-        .insert({ company_id: req.user.id, user_id: req.user.id, email: profile?.email || req.user.email, subject, message, project_id: project_id || null, priority, language, source: 'web' })
-        .select('id')
-        .single();
-      if (error) throw error;
-
-      // Queue emails
-      await supabaseAdmin.from('email_queue').insert([
-        { user_id: req.user.id, email: profile?.email || req.user.email, subject: `We received your request — Ticket #${ins.id}`, body: 'Thanks for reaching out. Our team will get back to you shortly.' },
-        { user_id: req.user.id, email: 'support@asenaytech.com', subject: `New Support Ticket #${ins.id}`, body: `${subject}\n\n${message}` },
-      ]);
-
-      return res.json(ok({ ticketId: ins.id }));
-    } catch (e) {
-      console.error('[support] create error', e);
-      return res.status(500).json(fail('Server error'));
-    }
+      const result = await handleWithRetry(async () => {
+        const { data: profile } = await supabaseAdmin.from('profiles').select('id,email').eq('id', req.user.id).single();
+        const { data: ins, error } = await supabaseAdmin
+          .from('support_tickets')
+          .insert({ company_id: req.user.id, user_id: req.user.id, email: profile?.email || req.user.email, subject, message, project_id: project_id || null, priority, language, source: 'web' })
+          .select('id')
+          .single();
+        if (error) throw error;
+        // Queue emails
+        await supabaseAdmin.from('email_queue').insert([
+          { user_id: req.user.id, email: profile?.email || req.user.email, subject: `We received your request — Ticket #${ins.id}`, body: 'Thanks for reaching out. Our team will get back to you shortly.' },
+          { user_id: req.user.id, email: 'support@asenaytech.com', subject: `New Support Ticket #${ins.id}`, body: `${subject}\n\n${message}` },
+        ]);
+        return ins.id;
+      }, { retries: 3, baseDelayMs: 1000 });
+      if (!result.ok) return res.status(500).json(fail(result.error));
+      return res.json(ok({ ticketId: result.data }));
+    } catch (e) { console.error('[support] create error', e); return res.status(500).json(fail('Server error')); }
   });
 
   // Upload attachments
@@ -76,12 +76,17 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       if (total > 5*1024*1024) return res.status(400).json(fail('Attachments exceed 5MB total'));
 
       for (const f of files) {
-        const buf = await (await import('fs/promises')).readFile(f.path);
-        const storagePath = `${req.user.id}/tickets/${ticketId}/${Date.now()}-${f.originalname}`;
-        const { error: upErr } = await supabaseAdmin.storage.from(storageBucket).upload(storagePath, buf, { contentType: f.mimetype });
-        if (upErr) throw upErr;
-        await supabaseAdmin.from('support_attachments').insert({ ticket_id: ticketId, storage_path: storagePath, filename: f.originalname, content_type: f.mimetype, size: f.size, uploaded_by: req.user.id });
-        await (await import('fs/promises')).unlink(f.path);
+        const op = async () => {
+          const buf = await (await import('fs/promises')).readFile(f.path);
+          const storagePath = `${req.user.id}/tickets/${ticketId}/${Date.now()}-${f.originalname}`;
+          const { error: upErr } = await supabaseAdmin.storage.from(storageBucket).upload(storagePath, buf, { contentType: f.mimetype });
+          if (upErr) throw upErr;
+          await supabaseAdmin.from('support_attachments').insert({ ticket_id: ticketId, storage_path: storagePath, filename: f.originalname, content_type: f.mimetype, size: f.size, uploaded_by: req.user.id });
+          await (await import('fs/promises')).unlink(f.path);
+          return true;
+        };
+        const r = await handleWithRetry(op, { retries: 3, baseDelayMs: 1000 });
+        if (!r.ok) throw new Error(r.error);
       }
       res.json(ok({ uploaded: files.length }));
     } catch (e) {
@@ -141,8 +146,12 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
       const { data: tk } = await supabaseAdmin.from('support_tickets').select('id,user_id,status').eq('id', id).single();
       if (!tk || tk.user_id !== req.user.id) return res.status(404).json(fail('Not found'));
       if (['resolved','closed'].includes(tk.status)) return res.status(400).json(fail('Ticket closed'));
-      await supabaseAdmin.from('support_messages').insert({ ticket_id: id, user_id: req.user.id, body, is_internal: false });
-      await supabaseAdmin.from('support_tickets').update({ updated_at: new Date().toISOString() }).eq('id', id);
+      const r = await handleWithRetry(async () => {
+        await supabaseAdmin.from('support_messages').insert({ ticket_id: id, user_id: req.user.id, body, is_internal: false });
+        await supabaseAdmin.from('support_tickets').update({ updated_at: new Date().toISOString() }).eq('id', id);
+        return true;
+      }, { retries: 3, baseDelayMs: 1000 });
+      if (!r.ok) return res.status(500).json(fail(r.error));
       res.json(ok({}));
     } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
   });
