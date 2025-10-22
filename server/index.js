@@ -8,6 +8,7 @@ import Stripe from "stripe";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import { z } from "zod";
+import registerSupportRoutes from "./routes/support.js";
 
 // FIXED pdf-parse import for ESM
 import { createRequire } from "module";
@@ -180,6 +181,9 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async
 
 // Parse JSON after webhook (raw) route
 app.use(express.json());
+
+// ===== Support Ticket APIs =====
+registerSupportRoutes({ app, supabaseAdmin });
 
 // Create Checkout Session
 app.post("/api/stripe/create-checkout-session", async (req, res) => {

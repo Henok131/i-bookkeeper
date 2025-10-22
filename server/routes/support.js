@@ -90,11 +90,27 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
     }
   });
 
-  // User ticket list
+  // User ticket list (with last message preview)
   router.get('/tickets', requireUser, async (req, res) => {
     try {
-      const { data } = await supabaseAdmin.from('support_tickets').select('id,subject,status,priority,created_at').eq('user_id', req.user.id).order('created_at', { ascending: false });
-      res.json(ok({ tickets: data || [] }));
+      const { data: rows } = await supabaseAdmin
+        .from('support_tickets')
+        .select('id,subject,status,priority,created_at')
+        .eq('user_id', req.user.id)
+        .order('created_at', { ascending: false });
+
+      const tickets = [];
+      for (const tk of (rows || [])) {
+        const { data: last } = await supabaseAdmin
+          .from('support_messages')
+          .select('body, created_at')
+          .eq('ticket_id', tk.id)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        const lastMsg = (last && last[0]?.body) || '';
+        tickets.push({ ...tk, last_message: lastMsg });
+      }
+      res.json(ok({ tickets }));
     } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
   });
 
@@ -112,6 +128,22 @@ export default function registerSupportRoutes({ app, supabaseAdmin, storageBucke
         links.push({ ...a, url: signed?.signedUrl });
       }
       res.json(ok({ ticket, messages: msgs||[], attachments: links }));
+    } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
+  });
+
+  // User post reply to ticket
+  router.post('/tickets/:ticketId/messages', requireUser, express.json(), async (req, res) => {
+    try {
+      const id = req.params.ticketId;
+      const { body } = req.body || {};
+      if (!body || String(body).trim().length < 1) return res.status(400).json(fail('Invalid body'));
+      // Ensure ticket belongs to user
+      const { data: tk } = await supabaseAdmin.from('support_tickets').select('id,user_id,status').eq('id', id).single();
+      if (!tk || tk.user_id !== req.user.id) return res.status(404).json(fail('Not found'));
+      if (['resolved','closed'].includes(tk.status)) return res.status(400).json(fail('Ticket closed'));
+      await supabaseAdmin.from('support_messages').insert({ ticket_id: id, user_id: req.user.id, body, is_internal: false });
+      await supabaseAdmin.from('support_tickets').update({ updated_at: new Date().toISOString() }).eq('id', id);
+      res.json(ok({}));
     } catch (e) { console.error(e); res.status(500).json(fail('Server error')); }
   });
 

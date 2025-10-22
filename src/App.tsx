@@ -24,6 +24,7 @@ import BankTransactions from "./pages/BankTransactions";
 import Inbox from "./pages/Inbox";
 import Admin from "./pages/Admin";
 import Support from "./pages/Support";
+import SupportTickets from "./pages/SupportTickets";
 import NotFound from "./pages/NotFound";
 import ModuleTracker from "./pages/admin/debug/modules";
 
@@ -52,6 +53,7 @@ const App = () => (
         <Route path="/inbox" element={<Inbox />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/support" element={<Support />} />
+        <Route path="/support/tickets" element={<SupportTickets />} />
         <Route path="/chat" element={<Chat />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/admin/debug/modules" element={<ModuleTracker />} />
