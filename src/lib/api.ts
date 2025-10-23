@@ -14,7 +14,7 @@ export async function extractFile(
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await fetch(import.meta.env.VITE_EXTRACT_URL!, {
+    const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/ocr`, {
       method: "POST",
       body: formData,
     });

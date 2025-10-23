@@ -9,7 +9,6 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { configureLogger } from "./utils/process.js";
-import fetch from "node-fetch";
 import registerSupportRoutes from "./routes/support.js";
 
 // FIXED pdf-parse import for ESM
@@ -24,7 +23,25 @@ import { parse as csvParse } from "csv-parse/sync";
 
 dotenv.config();
 const app = express();
-app.use(cors({ origin: "*"}));
+
+// Restrictive CORS: allow local dev and production domain
+const allowedOrigins = [
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+  "https://bookkeeping.asenaytech.com",
+];
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true); // allow non-browser clients
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(null, false);
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 
 const upload = multer({ dest: "uploads/" });
 
@@ -32,6 +49,8 @@ const ok = (data) => ({ ok: true, ...data });
 const fail = (message) => ({ ok: false, error: message });
 
 app.get("/healthz", (_req, res) => res.json(ok({ status: "up" })));
+// Health endpoint per integration spec
+app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 // ===== Stripe Setup =====
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", { apiVersion: "2024-06-20" });
 const supabaseAdmin = createSupabaseClient(process.env.SUPABASE_URL || "", process.env.SUPABASE_SERVICE_ROLE_KEY || "");
@@ -187,6 +206,25 @@ app.use(express.json());
 // ===== Support Ticket APIs =====
 registerSupportRoutes({ app, supabaseAdmin });
 
+// ===== Simple auth helpers for API =====
+function getBearer(req) {
+  const auth = req.headers["authorization"] || "";
+  const token = auth.replace("Bearer ", "");
+  return token || null;
+}
+
+async function getAuthUser(req) {
+  try {
+    const token = getBearer(req);
+    if (!token) return null;
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data?.user) return null;
+    return data.user;
+  } catch {
+    return null;
+  }
+}
+
 // Create Checkout Session
 app.post("/api/stripe/create-checkout-session", async (req, res) => {
   const schema = z.object({ plan: z.enum(["starter","pro","enterprise"]), userId: z.string(), successUrl: z.string().url(), cancelUrl: z.string().url() });
@@ -244,7 +282,25 @@ app.post("/api/stripe/cancel-subscription", async (req, res) => {
   }
 });
 
-app.post("/extract", upload.single("file"), async (req, res) => {
+// Upload endpoint (accepts a single file and returns basic info)
+app.post("/api/upload", upload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json(fail("No file uploaded"));
+    const info = {
+      originalName: req.file.originalname,
+      mimeType: req.file.mimetype,
+      size: req.file.size,
+      tempPath: req.file.path,
+    };
+    return res.json(ok({ file: info }));
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json(fail("Upload error"));
+  }
+});
+
+// OCR/Extraction endpoint (placeholder but functional using local extractors)
+app.post("/api/ocr", upload.single("file"), async (req, res) => {
   if (!req.file) return res.status(400).json(fail("No file uploaded"));
   const filePath = req.file.path;
   const ext = (req.file.originalname.split(".").pop() || "").toLowerCase();
@@ -292,6 +348,65 @@ app.post("/extract", upload.single("file"), async (req, res) => {
     console.error(err);
     try { await fs.unlink(filePath); } catch {}
     return res.status(500).json(fail("Extraction error"));
+  }
+});
+
+// Back-compat for any legacy clients
+app.post("/extract", upload.single("file"), async (req, res) => {
+  // Delegate to /api/ocr logic
+  req.url = "/api/ocr";
+  return app._router.handle(req, res);
+});
+
+// Transactions API - read/write from Supabase `transactions`
+app.get("/api/transactions", async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    const userId = user?.id || (req.query.userId || null);
+    if (!userId) return res.status(401).json(fail("Unauthorized"));
+    const { data, error } = await supabaseAdmin
+      .from("transactions")
+      .select("*")
+      .eq("user_id", userId)
+      .order("date", { ascending: false });
+    if (error) return res.status(500).json(fail(error.message));
+    return res.json(ok({ transactions: data || [] }));
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json(fail("Server error"));
+  }
+});
+
+app.post("/api/transactions", async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json(fail("Unauthorized"));
+    const schema = z.object({
+      date: z.string(),
+      description: z.string().min(1),
+      amount: z.number(),
+      category: z.string().optional(),
+    });
+    const parsed = schema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json(fail("Invalid payload"));
+    const row = {
+      user_id: user.id,
+      date: parsed.data.date,
+      description: parsed.data.description,
+      amount: parsed.data.amount,
+      category: parsed.data.category || null,
+      source: "api",
+    };
+    const { data, error } = await supabaseAdmin
+      .from("transactions")
+      .insert(row)
+      .select("id")
+      .single();
+    if (error) return res.status(500).json(fail(error.message));
+    return res.json(ok({ id: data?.id }));
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json(fail("Server error"));
   }
 });
 
