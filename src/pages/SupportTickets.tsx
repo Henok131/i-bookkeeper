@@ -52,7 +52,7 @@ export default function SupportTickets() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) return;
-      const res = await fetch("/api/support/tickets", { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/tickets`, { headers: { Authorization: `Bearer ${token}` } });
       const json = await res.json();
       if (res.ok && json?.ok) {
         setTickets(json.tickets || []);
@@ -67,7 +67,7 @@ export default function SupportTickets() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) return;
-      const res = await fetch(`/api/support/tickets/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/tickets/${id}`, { headers: { Authorization: `Bearer ${token}` } });
       const json = await res.json();
       if (res.ok && json?.ok) {
         setMessages(json.messages || []);
@@ -86,7 +86,7 @@ export default function SupportTickets() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) throw new Error("Unauthorized");
-      const res = await fetch(`/api/support/tickets/${activeId}/messages`, {
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/tickets/${activeId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ body: reply })

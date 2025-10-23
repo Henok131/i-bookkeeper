@@ -95,7 +95,7 @@ export default function SupportModal({ open, onClose }: SupportModalProps) {
       if (!token) throw new Error("Unauthorized");
 
       // Create ticket
-      const res = await fetch("/api/support/tickets", {
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/tickets`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ subject, project_id: projectId || undefined, message, priority, language: (localStorage.getItem('lang') || 'en') })
@@ -108,7 +108,7 @@ export default function SupportModal({ open, onClose }: SupportModalProps) {
       if (files.length > 0) {
         const form = new FormData();
         files.forEach((f) => form.append("files", f));
-        const up = await fetch(`/api/support/tickets/${ticketId}/attachments`, {
+        const up = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/tickets/${ticketId}/attachments`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           body: form,

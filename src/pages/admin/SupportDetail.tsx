@@ -33,7 +33,7 @@ export default function AdminSupportDetail() {
   const load = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token; if (!token) return;
-    const res = await fetch(`/api/support/admin/tickets/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/admin/tickets/${id}`, { headers: { Authorization: `Bearer ${token}` } });
     const json = await res.json();
     if (res.ok && json?.ok) {
       setTicket(json.ticket);
@@ -52,7 +52,7 @@ export default function AdminSupportDetail() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token; if (!token) throw new Error('Unauthorized');
-      const res = await fetch(`/api/support/admin/tickets/${id}/messages`, {
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/admin/tickets/${id}/messages`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ body: reply, is_internal: internal })
       });
@@ -69,7 +69,7 @@ export default function AdminSupportDetail() {
   const updateTicket = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token; if (!token) return;
-    const res = await fetch(`/api/support/admin/tickets/${id}`, {
+    const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/admin/tickets/${id}`, {
       method: 'PATCH', headers: { 'Content-Type':'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ status, priority, assigned_to: assignee || null })
     });
@@ -85,7 +85,7 @@ export default function AdminSupportDetail() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token; if (!token) throw new Error('Unauthorized');
       const form = new FormData(); files.forEach(f=>form.append('files', f));
-      const res = await fetch(`/api/support/admin/tickets/${id}/attachments`, { method:'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/admin/tickets/${id}/attachments`, { method:'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
       const json = await res.json();
       if (!res.ok || !json?.ok) throw new Error(json?.error || 'Upload failed');
       toast.success('Uploaded'); await load();

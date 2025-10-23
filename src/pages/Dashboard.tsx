@@ -209,7 +209,7 @@ const Dashboard = () => {
                   variant="outline"
                   onClick={async ()=>{
                     if (!user?.id) return;
-                    const res = await fetch('/api/stripe/create-portal-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ userId: user.id, returnUrl: window.location.origin + '/dashboard' })});
+                    const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/stripe/create-portal-session`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ userId: user.id, returnUrl: window.location.origin + '/dashboard' })});
                     const json = await res.json(); if (json?.url) window.location.href = json.url;
                   }}
                 >Manage Billing</Button>
@@ -234,7 +234,7 @@ const Dashboard = () => {
                 onClick={async ()=>{
                   if (!user?.id) return;
                   const plan = prompt('Choose plan: starter/pro/enterprise','starter') || 'starter';
-                  const res = await fetch('/api/stripe/create-checkout-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ plan, userId: user.id, successUrl: window.location.origin + '/dashboard', cancelUrl: window.location.origin + '/dashboard' })});
+                  const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/stripe/create-checkout-session`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ plan, userId: user.id, successUrl: window.location.origin + '/dashboard', cancelUrl: window.location.origin + '/dashboard' })});
                   const json = await res.json(); if (json?.url) window.location.href = json.url;
                 }}
               >Subscribe</Button>
@@ -242,7 +242,7 @@ const Dashboard = () => {
                 variant="outline"
                 onClick={async ()=>{
                   if (!user?.id) return;
-                  const res = await fetch('/api/stripe/create-portal-session', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ userId: user.id, returnUrl: window.location.origin + '/dashboard' })});
+                  const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/stripe/create-portal-session`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ userId: user.id, returnUrl: window.location.origin + '/dashboard' })});
                   const json = await res.json(); if (json?.url) window.location.href = json.url;
                 }}
               >Manage Billing</Button>

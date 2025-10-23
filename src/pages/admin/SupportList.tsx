@@ -33,7 +33,7 @@ export default function AdminSupportList() {
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token;
     if (!token) return;
-    const res = await fetch(`/api/support/admin/tickets`, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/support/admin/tickets`, { headers: { Authorization: `Bearer ${token}` } });
     const json = await res.json();
     if (res.ok && json?.ok) setRows(json.tickets || []);
   };
